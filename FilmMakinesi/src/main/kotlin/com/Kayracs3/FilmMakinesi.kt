@@ -304,7 +304,7 @@ class FilmMakinesi : MainAPI() {
         }
 
         val urls = candidates.map { raw ->
-            raw.trim().trimEnd(')', ']', '}', ';', ',', '"', '\\'', '.')
+            raw.trim().trimEnd(')', ']', '}', ';', ',', '"', '.')
         }.filter { url ->
             url.startsWith("https://", ignoreCase = true) ||
                 url.startsWith("http://", ignoreCase = true)
