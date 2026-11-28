@@ -2,6 +2,15 @@
 
 ## 2026-11-28
 
+<!-- kayra-commit:71dad4bd10d8266e5978d31e804a926e5e58a469 -->
+### Refactor AsyaWatchProvider and fix Pichive handling
+
+- Etkilenen alanlar: AsyaWatch
+- Commit: [71dad4b](https://github.com/Kayracs3/Kayra/commit/71dad4bd10d8266e5978d31e804a926e5e58a469)
+
+
+## 2026-11-28
+
 <!-- kayra-commit:1f9f491daacb19a4ab0d13b74aa6004e5fd64407 -->
 ### Fix AsyaWatch nonce shift set insertion
 
