@@ -2,6 +2,15 @@
 
 ## 2026-11-28
 
+<!-- kayra-commit:5d7cbec3599c2ba6bcff645139b2ccf58c0d1a10 -->
+### Update print statement from 'Hello' to 'Goodbye'
+
+- Etkilenen alanlar: FilmMakinesi
+- Commit: [5d7cbec](https://github.com/Kayracs3/Kayra/commit/5d7cbec3599c2ba6bcff645139b2ccf58c0d1a10)
+
+
+## 2026-11-28
+
 <!-- kayra-commit:256988737503e32ea7c7d3e31f6a3b384f3d6023 -->
 ### Refactor poster image handling and filtering logic
 
