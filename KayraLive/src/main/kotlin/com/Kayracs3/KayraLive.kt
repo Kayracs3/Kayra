@@ -92,7 +92,7 @@ class KayraLive(private val context: Context) : MainAPI() {
             }?.let { it.groupValues[2].ifBlank { it.groupValues[3] } }
 
         private fun normalizeKstvTransport(raw: String): String {
-            val value = raw.trim().replace("\\\\&", "&")
+            val value = raw.trim().replace("\\&", "&")
             return runCatching {
                 val uri = URI(value)
                 if (uri.host.equals("kstv.us", ignoreCase = true) &&
