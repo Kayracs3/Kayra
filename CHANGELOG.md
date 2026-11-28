@@ -2,6 +2,15 @@
 
 ## 2026-11-29
 
+<!-- kayra-commit:fe4a258e560e7c15f08617fbe239c43cc1fcfa86 -->
+### Fix FilmMakinesi Kotlin character literal compile error
+
+- Etkilenen alanlar: FilmMakinesi
+- Commit: [fe4a258](https://github.com/Kayracs3/Kayra/commit/fe4a258e560e7c15f08617fbe239c43cc1fcfa86)
+
+
+## 2026-11-29
+
 <!-- kayra-commit:a5148db7b41fade76017ceb1d0b1ac9d4e152a7c -->
 ### Correct HLS parser regex escapes
 
