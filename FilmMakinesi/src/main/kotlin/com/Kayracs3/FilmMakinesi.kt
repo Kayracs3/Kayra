@@ -22,11 +22,7 @@ import org.jsoup.nodes.Document
 import org.jsoup.nodes.Element
 import java.net.URLEncoder
 
-/**
- * FilmMakinesi.co provider.
- * Katalog ve afiş alanları, kullanıcının sağladığı çalışan CS3 paketinin
- * DEX içindeki kaynak haritası/seçici sabitlerinden yeniden oluşturulmuştur.
- */
+
 class FilmMakinesi : MainAPI() {
     override var mainUrl = "https://filmmakinesi.co"
     override var name = "FilmMakinesi"
