@@ -1,4 +1,4 @@
-version = 39
+version = 40
 
 cloudstream {
     description = "AsyaWatch — Asya filmleri ve dizileri sağlayıcısı"

@@ -482,9 +482,7 @@ class AsyaWatchProvider : MainAPI() {
                     ).text
                 }.getOrNull().orEmpty()
 
-                if (!playlist.startsWith("#EXTM3U") &&
-                    !master.contains("pichive.online", ignoreCase = true)
-                ) {
+                if (!playlist.trimStart().startsWith("#EXTM3U", ignoreCase = true)) {
                     continue
                 }
 
