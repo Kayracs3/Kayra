@@ -1,4 +1,4 @@
-version = 16
+version = 17
 cloudstream {
     description = "Yetkili M3U/M3U8 ve Xtream Player API kaynakları için canlı TV sağlayıcısı"
     authors = listOf("Kayracs3")

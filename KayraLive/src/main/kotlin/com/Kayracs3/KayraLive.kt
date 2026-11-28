@@ -416,6 +416,8 @@ class KayraLive(private val context: Context) : MainAPI() {
         val restrictedCategoryIds = mutableSetOf<String>()
         val categories = try {
             requestXtreamArray(credentials, "get_live_categories")
+        } catch (e: CancellationException) {
+            throw e
         } catch (e: Exception) {
             println("KayraLive: Xtream kategori isteği başarısız: ${e::class.simpleName}")
             throw ErrorLoadingException("Xtream canlı kategori listesi alınamadı")
