@@ -2,6 +2,15 @@
 
 ## 2026-11-29
 
+<!-- kayra-commit:4145530b08ba4636c7c4325ff53725d43574d591 -->
+### KayraLive: Xtream özel kategorilerini kategori kimliğiyle filtrele
+
+- Etkilenen alanlar: KayraLive
+- Commit: [4145530](https://github.com/Kayracs3/Kayra/commit/4145530b08ba4636c7c4325ff53725d43574d591)
+
+
+## 2026-11-29
+
 <!-- kayra-commit:dc00ecc1185703b04397bb6915acfa70a22d4c90 -->
 ### KayraLive: Xtream API açıklamalarını ve URL normalizasyonunu tamamla
 
