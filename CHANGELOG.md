@@ -2,6 +2,15 @@
 
 ## 2026-11-29
 
+<!-- kayra-commit:6c24b947d792b44911d29c01b832912d75c12590 -->
+### KayraLive: Xtream Player API ile canlı kanal entegrasyonu
+
+- Etkilenen alanlar: KayraLive
+- Commit: [6c24b94](https://github.com/Kayracs3/Kayra/commit/6c24b947d792b44911d29c01b832912d75c12590)
+
+
+## 2026-11-29
+
 <!-- kayra-commit:ea8949762c4ca265f3a30be5f1d6d1459669f06c -->
 ### KayraLive: KSTV URL kodlamasını düzelt
 
