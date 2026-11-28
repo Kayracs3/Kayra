@@ -625,10 +625,10 @@
         "name": "JetFilmizle"
     },
     {
-        "fileHash": "sha256-d509b721f618d2c54d7a2986d03926d9da5d02209275eb5e0142b25f44ef7811",
+        "fileHash": "sha256-fddb0d130c7a0598d38fedd4916dcbd336ff1bcdf4d3841db76edaff46ffde96",
         "apiVersion": 1,
         "repositoryUrl": "https://github.com/Kayracs3/Kayra",
-        "fileSize": 33971,
+        "fileSize": 33977,
         "status": 3,
         "language": "tr",
         "authors": [
