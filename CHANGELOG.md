@@ -2,6 +2,15 @@
 
 ## 2026-11-28
 
+<!-- kayra-commit:c1855ed607075533a2f48b6414996d0180de6f22 -->
+### Find FilmMakinesi poster cards with lazy background images
+
+- Etkilenen alanlar: FilmMakinesi
+- Commit: [c1855ed](https://github.com/Kayracs3/Kayra/commit/c1855ed607075533a2f48b6414996d0180de6f22)
+
+
+## 2026-11-28
+
 <!-- kayra-commit:dbcfa4b64a3f044e82e9eacc6db23ef2897ac730 -->
 ### Fix FilmMakinesi poster URLs and image request headers
 
