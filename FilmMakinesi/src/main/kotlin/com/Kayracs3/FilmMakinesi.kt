@@ -43,8 +43,10 @@ class FilmMakinesi : MainAPI() {
         "Referer" to "$mainUrl/",
     )
 
+    // AVIF çıkarıldı: Cloudstream'in görsel yükleyicisi (Coil) AVIF'i
+    // her Android sürümünde decode edemiyor, bu da afişlerin görünmemesine yol açıyor.
     private val posterHeaders = requestHeaders + (
-        "Accept" to "image/avif,image/webp,image/apng,image/svg+xml,image/*,*/*;q=0.8"
+        "Accept" to "image/webp,image/jpeg,image/png,image/*;q=0.8,*/*;q=0.5"
     )
 
     override val mainPage = mainPageOf(
@@ -355,6 +357,13 @@ class FilmMakinesi : MainAPI() {
                     ?: findPosterUrl(anchor, card)
                 if (!poster.isNullOrBlank()) posterCount++
 
+                // Debug: poster URL'lerini görmek için.
+                // Sorun çözüldükten sonra bu log satırı kaldırılabilir.
+                Log.d(
+                    "FILMMAKINESI",
+                    "POSTER href=$href -> poster=$poster",
+                )
+
                 val cardText = (
                     anchor.text() + " " +
                         card?.text().orEmpty()
@@ -515,9 +524,13 @@ class FilmMakinesi : MainAPI() {
     private fun imageSource(
         element: Element,
     ): String? {
+        // Bazı temalar lazy-load için ek attribute'lar kullanır.
         val attributes = listOf(
             "data-src",
             "data-lazy-src",
+            "data-lazy-image",
+            "data-img",
+            "data-image-src",
             "data-original",
             "data-original-src",
             "data-src-url",
@@ -566,6 +579,9 @@ class FilmMakinesi : MainAPI() {
         return null
     }
 
+    // Daha az agresif filtre: sadece gerçekten anlamsız görselleri eler.
+    // Önceden "logo", "default", "placeholder" gibi kelimeler içeren geçerli
+    // poster URL'lerini de yanlışlıkla eliyordu.
     private fun isBadImage(
         url: String,
     ): Boolean {
@@ -573,10 +589,11 @@ class FilmMakinesi : MainAPI() {
 
         return value.isBlank() ||
             value.startsWith("data:") ||
-            value.contains("logo") ||
-            value.contains("avatar") ||
-            value.contains("placeholder") ||
-            value.contains("default")
+            value.contains("/placeholder") ||
+            value.contains("/avatar/") ||
+            value.contains("no-poster") ||
+            value.contains("no_image") ||
+            value.contains("/logo.")
     }
 
     private fun matchesSearchQuery(query: String, title: String): Boolean {
@@ -773,6 +790,7 @@ class FilmMakinesi : MainAPI() {
                 episodes,
             ) {
                 posterUrl = poster
+                posterHeaders = this@FilmMakinesi.posterHeaders
 
                 plot = buildPlot(
                     originalTitle,
@@ -802,6 +820,7 @@ class FilmMakinesi : MainAPI() {
             normalized,
         ) {
             posterUrl = poster
+            posterHeaders = this@FilmMakinesi.posterHeaders
 
             plot = buildPlot(
                 originalTitle,
