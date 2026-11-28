@@ -2,6 +2,15 @@
 
 ## 2026-11-29
 
+<!-- kayra-commit:98197d70c6ce43c86d35f15a9c8af86cf894b8f5 -->
+### KayraLive: Xtream kategori isteğinde iptali koru
+
+- Etkilenen alanlar: KayraLive
+- Commit: [98197d7](https://github.com/Kayracs3/Kayra/commit/98197d70c6ce43c86d35f15a9c8af86cf894b8f5)
+
+
+## 2026-11-29
+
 <!-- kayra-commit:71d518b97808103f35c145b52fb3eeabaaffc7b5 -->
 ### KayraLive: Xtream hata günlüklerinde kimlik bilgilerini gizle
 
