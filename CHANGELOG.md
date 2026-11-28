@@ -2,6 +2,15 @@
 
 ## 2026-11-29
 
+<!-- kayra-commit:b29cb670c0099342981b68cd4935e2537587a543 -->
+### KayraLive: KSTV HTTP bağlantısını düzelt ve tanılama ekle
+
+- Etkilenen alanlar: KayraLive
+- Commit: [b29cb67](https://github.com/Kayracs3/Kayra/commit/b29cb670c0099342981b68cd4935e2537587a543)
+
+
+## 2026-11-29
+
 <!-- kayra-commit:9fead74e7f1bf750df0a5bcbc73a3bdcd58f0623 -->
 ### KayraLive: KSTV Xtream M3U adres desteği ekle
 
