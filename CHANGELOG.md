@@ -2,6 +2,15 @@
 
 ## 2026-11-29
 
+<!-- kayra-commit:a5148db7b41fade76017ceb1d0b1ac9d4e152a7c -->
+### Correct HLS parser regex escapes
+
+- Etkilenen alanlar: FilmMakinesi
+- Commit: [a5148db](https://github.com/Kayracs3/Kayra/commit/a5148db7b41fade76017ceb1d0b1ac9d4e152a7c)
+
+
+## 2026-11-29
+
 <!-- kayra-commit:5434665fdee38e71205a15119de15f7001f7ea27 -->
 ### Fix FilmMakinesi Vidmoly and Vmbox HLS parsing
 
