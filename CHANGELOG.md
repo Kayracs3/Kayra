@@ -2,6 +2,15 @@
 
 ## 2026-11-29
 
+<!-- kayra-commit:dc00ecc1185703b04397bb6915acfa70a22d4c90 -->
+### KayraLive: Xtream API açıklamalarını ve URL normalizasyonunu tamamla
+
+- Etkilenen alanlar: KayraLive
+- Commit: [dc00ecc](https://github.com/Kayracs3/Kayra/commit/dc00ecc1185703b04397bb6915acfa70a22d4c90)
+
+
+## 2026-11-29
+
 <!-- kayra-commit:6c24b947d792b44911d29c01b832912d75c12590 -->
 ### KayraLive: Xtream Player API ile canlı kanal entegrasyonu
 
