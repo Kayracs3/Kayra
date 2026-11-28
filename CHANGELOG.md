@@ -2,6 +2,15 @@
 
 ## 2026-11-29
 
+<!-- kayra-commit:9fead74e7f1bf750df0a5bcbc73a3bdcd58f0623 -->
+### KayraLive: KSTV Xtream M3U adres desteği ekle
+
+- Etkilenen alanlar: KayraLive
+- Commit: [9fead74](https://github.com/Kayracs3/Kayra/commit/9fead74e7f1bf750df0a5bcbc73a3bdcd58f0623)
+
+
+## 2026-11-29
+
 <!-- kayra-commit:dee0d84fe72b100df10802f799a4a15d3581d2e2 -->
 ### Fix suspend call in FilmMakinesi subtitle parser
 
