@@ -2,6 +2,15 @@
 
 ## 2026-11-29
 
+<!-- kayra-commit:789b425ae6802ab08310d29b7743365dd610ed50 -->
+### Fix FilmMakinesi player subtitle extraction
+
+- Etkilenen alanlar: FilmMakinesi
+- Commit: [789b425](https://github.com/Kayracs3/Kayra/commit/789b425ae6802ab08310d29b7743365dd610ed50)
+
+
+## 2026-11-29
+
 <!-- kayra-commit:fe4a258e560e7c15f08617fbe239c43cc1fcfa86 -->
 ### Fix FilmMakinesi Kotlin character literal compile error
 
