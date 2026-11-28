@@ -2,6 +2,15 @@
 
 ## 2026-11-28
 
+<!-- kayra-commit:3f742b40168852f0e2d29540d55724a1a43fd8e1 -->
+### Update mainUrl to new domain for FilmMakinesi
+
+- Etkilenen alanlar: FilmMakinesi
+- Commit: [3f742b4](https://github.com/Kayracs3/Kayra/commit/3f742b40168852f0e2d29540d55724a1a43fd8e1)
+
+
+## 2026-11-28
+
 <!-- kayra-commit:a22b717c9cd554d57a33716668c36c44e7405ea0 -->
 ### Refactor mainPage to update film and series links
 
