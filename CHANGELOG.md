@@ -2,6 +2,15 @@
 
 ## 2026-11-29
 
+<!-- kayra-commit:dee0d84fe72b100df10802f799a4a15d3581d2e2 -->
+### Fix suspend call in FilmMakinesi subtitle parser
+
+- Etkilenen alanlar: FilmMakinesi
+- Commit: [dee0d84](https://github.com/Kayracs3/Kayra/commit/dee0d84fe72b100df10802f799a4a15d3581d2e2)
+
+
+## 2026-11-29
+
 <!-- kayra-commit:6e64ef2a347647f3bc0a9fcb19cdd1fd6528f53a -->
 ### Correct FilmMakinesi subtitle URL matching
 
