@@ -2,6 +2,15 @@
 
 ## 2026-11-28
 
+<!-- kayra-commit:8ddb0cdc875e5f7e7988d848f8cd362765c2b2d9 -->
+### Refactor AsyaWatchProvider with multiple fixes
+
+- Etkilenen alanlar: AsyaWatch
+- Commit: [8ddb0cd](https://github.com/Kayracs3/Kayra/commit/8ddb0cdc875e5f7e7988d848f8cd362765c2b2d9)
+
+
+## 2026-11-28
+
 <!-- kayra-commit:55b20c3d9fe59fbfea18e2df2fa92273afd52224 -->
 ### Validate AsyaWatch Pichive HLS responses
 
