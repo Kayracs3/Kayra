@@ -38,14 +38,15 @@ class FilmMakinesi : MainAPI() {
 
     private val requestHeaders = mapOf(
         "User-Agent" to USER_AGENT,
+        "Accept" to "text/html,application/xhtml+xml,application/xml;q=0.9,image/avif,image/webp,*/*;q=0.8",
         "Accept-Language" to "tr-TR,tr;q=0.9,en-US;q=0.8,en;q=0.7",
         "Referer" to "$mainUrl/",
     )
 
     override val mainPage = mainPageOf(
         "$mainUrl/" to "Ana Sayfa",
-        "$mainUrl/filmler-1/" to "Son Filmler",
-        "$mainUrl/yabanci-dizi-izle-1/" to "Son Diziler",
+        "$mainUrl/filmler-fmuyqb/" to "Son Filmler",
+        "$mainUrl/yabanci-dizi-izle-2/" to "Son Diziler",
         "$mainUrl/kesfet/" to "Keşfet",
 
         "$mainUrl/tur/aksiyon-fm1/film/" to "Aksiyon Filmleri",
@@ -93,16 +94,18 @@ class FilmMakinesi : MainAPI() {
         request: MainPageRequest,
     ): HomePageResponse {
         val baseUrl = request.data.ifBlank {
-            "$mainUrl/filmler-1/"
+            "$mainUrl/"
         }
 
         val url = pageUrl(baseUrl, page)
 
-        val document = runCatching {
+        val response = runCatching {
             app.get(
                 url,
                 headers = requestHeaders,
-            ).document
+                referer = "$mainUrl/",
+                allowRedirects = true,
+            )
         }.getOrElse {
             Log.e(
                 "FILMMAKINESI",
@@ -117,55 +120,87 @@ class FilmMakinesi : MainAPI() {
             )
         }
 
+        var document = response.document
         var results = parseListPage(document)
 
-        // Ana sayfa şablonu değişmiş veya boş dönmüşse güncel keşfet listesini dene.
-        if (
-            results.isEmpty() &&
-            page == 1 &&
-            baseUrl.trimEnd('/') == mainUrl.trimEnd('/')
-        ) {
-            val fallbackResults = runCatching {
-                app.get(
-                    "$mainUrl/kesfet/",
-                    headers = requestHeaders,
-                ).document
-            }
-                .getOrNull()
-                ?.let(::parseListPage)
-                .orEmpty()
+        Log.d(
+            "FILMMAKINESI",
+            "GET $url -> HTTP ${response.code}, anchors=${document.select("a[href]").size}, sonuç=${results.size}",
+        )
 
-            if (fallbackResults.isNotEmpty()) {
-                results = fallbackResults
-                Log.d(
-                    "FILMMAKINESI",
-                    "Ana sayfa boş döndü; Keşfet yedeği kullanıldı: ${results.size} sonuç",
-                )
+        // Eski kategori URL'lerindeki fm kodları değiştiğinde,
+        // ana sayfadaki güncel bağlantıyı bulup aynı kategoriyi yeniden dener.
+        if (results.isEmpty()) {
+            val homeDocument = if (
+                url.trimEnd('/') == mainUrl.trimEnd('/')
+            ) {
+                document
+            } else {
+                runCatching {
+                    app.get(
+                        "$mainUrl/",
+                        headers = requestHeaders,
+                        referer = "$mainUrl/",
+                        allowRedirects = true,
+                    ).document
+                }.getOrNull()
+            }
+
+            val currentUrl = homeDocument?.let {
+                resolveCurrentMainPageUrl(it, baseUrl)
+            }
+
+            if (
+                currentUrl != null &&
+                currentUrl != url
+            ) {
+                val currentResponse = runCatching {
+                    app.get(
+                        pageUrl(currentUrl, page),
+                        headers = requestHeaders,
+                        referer = "$mainUrl/",
+                        allowRedirects = true,
+                    )
+                }.getOrNull()
+
+                if (currentResponse != null) {
+                    document = currentResponse.document
+                    results = parseListPage(document)
+
+                    Log.d(
+                        "FILMMAKINESI",
+                        "Güncel kategori yolu: $currentUrl -> HTTP ${currentResponse.code}, sonuç=${results.size}",
+                    )
+                }
             }
         }
 
+        // Ana sayfanın kartları boş dönerse güncel film ve dizi listelerini birlikte kullan.
         if (
             results.isEmpty() &&
-            page > 1
+            baseUrl.trimEnd('/') == mainUrl.trimEnd('/')
         ) {
-            val alternate = alternatePageUrl(
-                baseUrl,
-                page,
+            val fallbackUrls = listOf(
+                "$mainUrl/filmler-fmuyqb/",
+                "$mainUrl/yabanci-dizi-izle-2/",
             )
+            val fallbackResults = ArrayList<SearchResponse>()
 
-            if (
-                alternate != null &&
-                alternate != url
-            ) {
-                results = runCatching {
+            for (fallbackUrl in fallbackUrls) {
+                val fallbackDocument = runCatching {
                     app.get(
-                        alternate,
+                        fallbackUrl,
                         headers = requestHeaders,
+                        referer = "$mainUrl/",
+                        allowRedirects = true,
                     ).document
-                }
-                    .getOrNull()
-                    ?.let(::parseListPage)
-                    .orEmpty()
+                }.getOrNull() ?: continue
+
+                fallbackResults.addAll(parseListPage(fallbackDocument))
+            }
+
+            if (fallbackResults.isNotEmpty()) {
+                results = fallbackResults.distinctBy { it.url }
             }
         }
 
@@ -189,6 +224,54 @@ class FilmMakinesi : MainAPI() {
             results,
             hasNext = hasNext,
         )
+    }
+
+    private fun resolveCurrentMainPageUrl(
+        homeDocument: Document,
+        requestedUrl: String,
+    ): String? {
+        val requestedPath = normalizeMainPagePath(requestedUrl)
+            ?: return null
+
+        if (requestedPath.isBlank()) {
+            return null
+        }
+
+        return homeDocument
+            .select("a[href]")
+            .mapNotNull { anchor ->
+                fixUrlNull(anchor.attr("href"))
+            }
+            .firstOrNull { candidate ->
+                normalizeMainPagePath(candidate) == requestedPath
+            }
+    }
+
+    private fun normalizeMainPagePath(
+        url: String,
+    ): String? {
+        val uri = runCatching {
+            URI(url)
+        }.getOrNull() ?: return null
+
+        if (!uri.host.orEmpty().contains("filmmakinesi.to", true)) {
+            return null
+        }
+
+        return uri.path.orEmpty()
+            .replace(
+                Regex("-fm[a-z0-9]+(?=/|$)", RegexOption.IGNORE_CASE),
+                "",
+            )
+            .replace(
+                Regex("-\\d+(?=/|$)"),
+                "",
+            )
+            .replace(
+                Regex("/+"),
+                "/",
+            )
+            .trimEnd('/')
     }
 
     private fun pageUrl(
