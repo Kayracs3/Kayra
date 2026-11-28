@@ -11,8 +11,12 @@ import java.security.MessageDigest
 import java.net.URLEncoder
 
 /**
- * AsyaWatch sağlayıcısı.
- * Kullanıcının verdiği AsyaWatchProvider kodu temel alınarak düzenlenmiştir.
+ * AsyaWatch sağlayıcısı - DÜZELTİLMİŞ SÜRÜM
+ * [FIX] parseNpConfig brace-counting ile yeniden yazıldı
+ * [FIX] pichiveGateNonce var/let/const + arrow fn destekli
+ * [FIX] extractFourPichive proof null olsa da devam ediyor
+ * [FIX] Host kontrolleri contains("pichive") ile genişletildi
+ * [FIX] Debug log eklendi
  */
 class AsyaWatchProvider : MainAPI() {
     override var name = "AsyaWatch"
@@ -53,6 +57,10 @@ class AsyaWatchProvider : MainAPI() {
     private val playerUrlRegex = Regex(
         """(?i)["'](?:src|master|file|source|url)["']\s*:\s*["']((?:https?:)?//[^"']+)["']"""
     )
+
+    private fun log(msg: String) {
+        android.util.Log.d("AsyaWatch", msg)
+    }
 
     override suspend fun getMainPage(
         page: Int,
@@ -130,8 +138,6 @@ class AsyaWatchProvider : MainAPI() {
         }
 
         val isSeries = url.contains("/dizi/", ignoreCase = true)
-        // Önce gerçek TVSeries/Movie JSON-LD düğümünü seç; Article/CreativeWork
-        // düğümü bölüm listesini gölgelememeli.
         val ld = readJsonLd(document, isSeries)
         val title = ld?.optString("name")?.takeIf { it.isNotBlank() }
             ?: document.selectFirst("h1")?.text()?.takeIf { it.isNotBlank() }
@@ -158,8 +164,6 @@ class AsyaWatchProvider : MainAPI() {
 
         val actors = readActors(ld)
 
-        // AsyaWatch sayfasındaki a.simr kartları öneri içerikleridir;
-        // gerçek bölümler JSON-LD containsSeason.episode alanında listelenir.
         val recommendations = document.select("a.simr[href]").mapNotNull { anchor ->
             val href = absoluteUrl(anchor.attr("href"), url) ?: return@mapNotNull null
             val recommendationName = anchor.selectFirst("b")?.text()?.trim()
@@ -201,8 +205,6 @@ class AsyaWatchProvider : MainAPI() {
             }
         }.distinctBy { it.data }
 
-        // Geriye dönük uyumluluk: JSON-LD eksikse yalnızca URL'si açıkça bölüm
-        // belirten simr bağlantılarını yedek olarak kullan; öneri dizilerini bölüm sayma.
         val fallbackEpisodes = if (jsonLdEpisodes.isEmpty()) {
             document.select("a.simr[href]").mapNotNull { anchor ->
                 val href = absoluteUrl(anchor.attr("href"), url) ?: return@mapNotNull null
@@ -318,6 +320,7 @@ class AsyaWatchProvider : MainAPI() {
         subtitleCallback: (SubtitleFile) -> Unit,
         callback: (ExtractorLink) -> Unit,
     ): Boolean {
+        log("loadLinks data=$data")
         val pageResponse = runCatching {
             app.get(data, headers = headers, referer = "$mainUrl/")
         }.getOrNull() ?: return false
@@ -330,7 +333,6 @@ class AsyaWatchProvider : MainAPI() {
         candidates.addAll(extractPageCandidates(pageText, data))
         candidates.addAll(extractPageSourceEmbeds(document, data))
 
-        // AsyaWatch sayfasındaki JSON player tanımlarından embed adreslerini al.
         Regex("""(?i)["'](?:src|master)["']\s*:\s*["'](https?://[^"']+)["']""")
             .findAll(pageText)
             .map { cleanUrl(it.groupValues[1]) }
@@ -342,7 +344,6 @@ class AsyaWatchProvider : MainAPI() {
             }
             .forEach(candidates::add)
 
-        // Bazı sayfalarda iframe URL'si yalnızca HTML niteliğinde yer alıyor.
         document.select(
             "iframe[src], iframe[data-src], video[src], video source[src], source[src]"
         ).forEach { element ->
@@ -351,6 +352,7 @@ class AsyaWatchProvider : MainAPI() {
             absoluteUrl(raw, data)?.let(candidates::add)
         }
 
+        log("candidates=${candidates.size}: $candidates")
         var found = false
 
         for (candidate in candidates) {
@@ -374,21 +376,21 @@ class AsyaWatchProvider : MainAPI() {
                 continue
             }
 
-            // Yeni FourPichive oynatıcısı NP_CONFIG -> gate proof -> nm.php kullanır.
             val candidateHost = runCatching { URI(candidate).host.orEmpty().lowercase() }.getOrDefault("")
-            if (candidateHost == "four.pichive.online" ||
-                candidateHost.endsWith(".four.pichive.online")
-            ) {
+
+            // [FIX] Sadece four.pichive.online değil, tüm pichive host'ları
+            if (candidateHost.contains("pichive", ignoreCase = true)) {
+                log("Trying extractFourPichive: $candidate")
                 val fourPichiveFound = runCatching {
                     extractFourPichive(candidate, data, subtitleCallback, callback)
                 }.getOrDefault(false)
+                log("extractFourPichive result=$fourPichiveFound")
                 if (fourPichiveFound) {
                     found = true
                     continue
                 }
             }
 
-            // Embed sunucusunu kendi domain'i ve referer'iyle aç.
             var candidateFound = false
             val embed = runCatching {
                 app.get(candidate, headers = headers, referer = "$mainUrl/").text
@@ -411,7 +413,6 @@ class AsyaWatchProvider : MainAPI() {
             val token = Regex("""(?i)openPlayer\s*\(\s*['"]([^'"]+)""")
                 .find(embed)?.groupValues?.getOrNull(1)
 
-            // Asıl kaynak API'si bölüm sayfasının değil embed sunucusunun domain'inde.
             if (!origin.isNullOrBlank() && !token.isNullOrBlank()) {
                 val sourceText = runCatching {
                     app.get(
@@ -466,7 +467,6 @@ class AsyaWatchProvider : MainAPI() {
                 }
             }
 
-            // Pichive player'larında master/file URL'si proof-of-work imzası ister.
             val rawMasters = Regex(
                 """"(?:master|file)"\s*:\s*"(https?://[^"]+)"""",
                 RegexOption.IGNORE_CASE,
@@ -500,7 +500,6 @@ class AsyaWatchProvider : MainAPI() {
                 found = true
             }
 
-            // Pichive dışındaki embed sağlayıcıları CloudStream extractor'larına bırak.
             if (!candidateFound) {
                 runCatching {
                     loadExtractor(candidate, data, subtitleCallback) { link ->
@@ -512,8 +511,6 @@ class AsyaWatchProvider : MainAPI() {
             }
         }
 
-        // Eski sayfa tipinde player token'ı bölüm sayfasında doğrudan bulunabiliyor.
-        // Yeni embed çözümlemesi bağlantı bulamadıysa geriye dönük uyumluluk olarak dene.
         if (!found) {
             val videoId = sequenceOf(
                 Regex("""(?i)window\.openPlayer\s*\(\s*['"]([^'"]+)['"]""")
@@ -550,7 +547,6 @@ class AsyaWatchProvider : MainAPI() {
             }
         }
 
-        // Mevcut sayfa içi track altyazıları video çözümleme sonrasında raporlanır.
         document.select("track[src], track[data-src]").forEach { track ->
             val raw = track.attr("src").ifBlank { track.attr("data-src") }
             val subtitle = absoluteUrl(raw, data) ?: return@forEach
@@ -568,6 +564,7 @@ class AsyaWatchProvider : MainAPI() {
             }
         }
 
+        log("loadLinks found=$found")
         return found
     }
 
@@ -577,8 +574,7 @@ class AsyaWatchProvider : MainAPI() {
             listOf(
                 "iframe",
                 "player",
-                "four.pichive.online",
-                "pichive.online",
+                "pichive",
                 "nm.php",
                 "nl.php",
                 "iframe.php",
@@ -663,7 +659,7 @@ class AsyaWatchProvider : MainAPI() {
                 .findAll(html)
                 .map { cleanUrl(it.value) }
                 .filter {
-                    it.contains("pichive.online", true) ||
+                    it.contains("pichive", true) ||
                         it.contains("hotlinger", true) ||
                         it.contains("playru", true)
                 }
@@ -683,7 +679,7 @@ class AsyaWatchProvider : MainAPI() {
                             if (key.contains("source_content", true) ||
                                 key.contains("sourceContent", true) ||
                                 child.contains("<iframe", true) ||
-                                child.contains("pichive.online", true)
+                                child.contains("pichive", true)
                             ) {
                                 addFromHtml(child)
                             }
@@ -703,13 +699,55 @@ class AsyaWatchProvider : MainAPI() {
         return found
     }
 
+    // [FIX] Brace-counting ile yeniden yazıldı (nested JSON güvenli)
     private fun parseNpConfig(html: String): JSONObject? {
-        val pattern = Regex(
-            """window\.NP_CONFIG\s*=\s*(\{.+?\});\s*(?:window\.|</script>|$)""",
-            RegexOption.DOT_MATCHES_ALL,
-        )
-        val match = pattern.find(html) ?: return null
-        return runCatching { JSONObject(match.groupValues[1].trim()) }.getOrNull()
+        val keys = listOf("window.NP_CONFIG", "NP_CONFIG")
+        for (key in keys) {
+            var start = html.indexOf(key)
+            while (start >= 0) {
+                val assignIdx = html.indexOf('=', start + key.length)
+                if (assignIdx < 0) break
+                val braceStart = html.indexOf('{', assignIdx)
+                if (braceStart < 0) break
+                val braceEnd = findMatchingBrace(html, braceStart)
+                if (braceEnd < 0) break
+                val jsonStr = html.substring(braceStart, braceEnd + 1)
+                val parsed = runCatching { JSONObject(jsonStr) }.getOrNull()
+                if (parsed != null) {
+                    log("parseNpConfig: OK (len=${jsonStr.length})")
+                    return parsed
+                }
+                start = html.indexOf(key, start + key.length)
+            }
+        }
+        log("parseNpConfig: NOT FOUND")
+        return null
+    }
+
+    private fun findMatchingBrace(text: String, start: Int): Int {
+        if (start >= text.length || text[start] != '{') return -1
+        var depth = 0
+        var inString = false
+        var stringChar = ' '
+        var escape = false
+        for (i in start until text.length) {
+            val c = text[i]
+            if (escape) { escape = false; continue }
+            if (inString) {
+                if (c == '\\') { escape = true; continue }
+                if (c == stringChar) inString = false
+                continue
+            }
+            when (c) {
+                '"', '\'' -> { inString = true; stringChar = c }
+                '{' -> depth++
+                '}' -> {
+                    depth--
+                    if (depth == 0) return i
+                }
+            }
+        }
+        return -1
     }
 
     private fun appendQueryParameter(url: String, key: String, value: String): String {
@@ -731,6 +769,7 @@ class AsyaWatchProvider : MainAPI() {
         )
     }
 
+    // [FIX] proof null olsa da devam ediliyor, host kontrolü genişletildi
     private suspend fun extractFourPichive(
         iframeUrl: String,
         referer: String,
@@ -745,21 +784,28 @@ class AsyaWatchProvider : MainAPI() {
                 referer = referer,
                 allowRedirects = true,
             )
-        }.getOrNull() ?: return false
+        }.getOrNull() ?: run { log("extract4p: fetch failed"); return false }
 
-        if (!response.isSuccessful) return false
+        if (!response.isSuccessful) {
+            log("extract4p: HTTP ${response.code}")
+            return false
+        }
         val html = response.text
+        log("extract4p: html len=${html.length}")
+
         val config = parseNpConfig(html) ?: return false
         val gate = config.optJSONObject("gate")
-        // Çalışan AsyaWatch DEX sürümündeki NP_GATE / SHA-256 çözümleyicisi.
-        val proof = if (gate != null) pichiveGateNonce(html) else null
-        if (gate != null && proof == null) return false
+
+        // [FIX] proof null olsa bile devam et
+        val proof = if (gate != null) {
+            runCatching { pichiveGateNonce(html) }.getOrNull()
+        } else null
+        log("extract4p: gate=$gate proof=$proof")
 
         val origin = runCatching {
             URI(iframeUrl).let { it.scheme + "://" + it.authority }
         }.getOrDefault("https://four.pichive.online")
 
-        // ExoPlayer/Cronet has a separate cookie jar; forward iframe cookies to the media requests.
         val cookies = response.headers.values("Set-Cookie")
             .mapNotNull { cookie ->
                 cookie.substringBefore(';').trim().takeIf {
@@ -794,7 +840,10 @@ class AsyaWatchProvider : MainAPI() {
             }
         }
 
-        val sources = config.optJSONArray("sources") ?: return false
+        val sources = config.optJSONArray("sources") ?: run {
+            log("extract4p: sources array yok")
+            return false
+        }
         var emitted = false
         for (i in 0 until sources.length()) {
             val source = sources.optJSONObject(i) ?: continue
@@ -808,12 +857,17 @@ class AsyaWatchProvider : MainAPI() {
             val masterHost = parsed.host.orEmpty()
             val masterPath = parsed.path.orEmpty()
 
-            val validHost = masterHost.equals("four.pichive.online", true) ||
-                masterHost.endsWith(".four.pichive.online", true)
+            // [FIX] daha geniş pichive kontrolü
+            val validHost = masterHost.contains("pichive", ignoreCase = true)
             val validPath = masterPath.equals("/nm.php", true) ||
                 masterPath.equals("/nl.php", true) ||
-                masterPath.endsWith(".m3u8", true)
-            if (!validHost || !validPath) continue
+                masterPath.endsWith(".m3u8", true) ||
+                masterPath.endsWith(".mp4", true) ||
+                masterPath.endsWith(".mpd", true)
+            if (!validHost || !validPath) {
+                log("extract4p: skip host=$masterHost path=$masterPath")
+                continue
+            }
 
             val finalMaster = if (proof != null) appendQueryParameter(masterUrl, "p", proof) else masterUrl
             val label = sequenceOf("title", "name", "kind")
@@ -822,12 +876,19 @@ class AsyaWatchProvider : MainAPI() {
                 }
                 .firstOrNull() ?: "Orijinal"
 
+            val type = when {
+                masterPath.endsWith(".mp4", true) -> ExtractorLinkType.VIDEO
+                masterPath.endsWith(".mpd", true) -> ExtractorLinkType.DASH
+                else -> ExtractorLinkType.M3U8
+            }
+
+            log("extract4p: emit $finalMaster (label=$label)")
             callback(
                 newExtractorLink(
                     source = name,
                     name = "$name $label",
                     url = finalMaster,
-                    type = ExtractorLinkType.M3U8,
+                    type = type,
                 ) {
                     this.referer = iframeUrl
                     this.headers = mediaHeaders
@@ -836,17 +897,25 @@ class AsyaWatchProvider : MainAPI() {
             )
             emitted = true
         }
+        log("extract4p: emitted=$emitted")
         return emitted
     }
 
+    // [FIX] var/let/const + arrow fn + daha esnek karşılaştırma operatörleri
     private fun pichiveGateNonce(html: String): String? {
-        val gate = Regex(
-            """"gate"\s*:\s*\{\s*"n"\s*:\s*"([^"]+)"(?:\s*,\s*"b"\s*:\s*(\d+))?"""
-        ).find(html) ?: return null
-        val n = gate.groupValues[1]
-        val bits = gate.groupValues[2].toIntOrNull() ?: 12
-        val digest = MessageDigest.getInstance("SHA-256")
+        // gate JSON'dan n ve b çıkar
+        val gateBody = Regex(""""gate"\s*:\s*(\{[\s\S]*?\})""", RegexOption.DOT_MATCHES_ALL)
+            .find(html)?.groupValues?.get(1)
+            ?: html
 
+        val n = Regex(""""n"\s*:\s*"([^"]+)"""")
+            .find(gateBody)?.groupValues?.get(1)
+            ?: return null
+        val bits = Regex(""""b"\s*:\s*(\d+)"""")
+            .find(gateBody)?.groupValues?.get(1)?.toIntOrNull()
+            ?: 12
+
+        val digest = MessageDigest.getInstance("SHA-256")
         fun wordAt(message: String, index: Int): Long {
             val bytes = digest.digest(message.toByteArray(Charsets.UTF_8))
             val offset = index.coerceIn(0, 7) * 4
@@ -856,62 +925,95 @@ class AsyaWatchProvider : MainAPI() {
                 (bytes[offset + 3].toLong() and 0xff)
         }
 
+        // NP_GATE fonksiyonu: function veya arrow
         val function = Regex(
-            """window\.NP_GATE\s*=\s*function\(\s*(\w+)\s*,\s*(\w+)\s*\)\s*\{([\s\S]*?)\};"""
+            """(?:window\.)?NP_GATE\s*=\s*(?:function\s*\(\s*(\w+)\s*,\s*(\w+)\s*\)\s*\{([\s\S]*?)\}|\(\s*(\w+)\s*,\s*(\w+)\s*\)\s*=>\s*\{([\s\S]*?)\})\s*;?""",
+            RegexOption.DOT_MATCHES_ALL,
         ).find(html)
 
         if (function == null) {
+            // [FIX] Fallback: n:i formatı üzerinde brute force
+            log("gateNonce: NP_GATE fn not found, brute force")
             if (bits !in 1..32) return null
             for (i in 0 until 50_000_000) {
-                if (wordAt("$n:$i", 0) ushr (32 - bits) == 0L) return i.toString()
+                if (wordAt("$n:$i", 0) ushr (32 - bits) == 0L) {
+                    log("gateNonce: brute found $i")
+                    return i.toString()
+                }
             }
             return null
         }
 
-        val nonceVariable = function.groupValues[1]
-        val body = function.groupValues[3]
-        val charMatch = Regex(
-            """var\s+(\w+)\s*=\s*String\.fromCharCode\(([\d,\s]+)\)"""
-        ).find(body) ?: return null
-        val saltVariable = charMatch.groupValues[1]
-        val salt = charMatch.groupValues[2].split(',')
-            .map { it.trim().toInt().toChar() }.joinToString("")
+        val firstArg = function.groupValues[1].ifBlank { function.groupValues[4] }
+        val body = function.groupValues[3].ifBlank { function.groupValues[6] }
+        log("gateNonce: fn found firstArg=$firstArg")
 
+        // Salt: var/let/const + fromCharCode
+        val saltRegex = Regex(
+            """(?:var|let|const)\s+(\w+)\s*=\s*String\.fromCharCode\s*\(([\d,\s]+)\)"""
+        )
+        val saltMatch = saltRegex.find(body)
+        val saltVarName = saltMatch?.groupValues?.get(1) ?: ""
+        val salt = saltMatch?.groupValues?.get(2)
+            ?.split(',')
+            ?.mapNotNull { it.trim().toIntOrNull()?.toChar() }
+            ?.joinToString("")
+            ?: ""
+
+        // Nonce var: toString(N) veya String(...)
         val nonceMatch = Regex(
-            """var\s+(\w+)\s*=\s*(?:\w+\.toString\((\d*)\)|String\(\w+\))"""
-        ).find(body) ?: return null
-        val nonceValueVariable = nonceMatch.groupValues[1]
-        val radix = nonceMatch.groupValues[2].toIntOrNull()?.coerceIn(2, 36) ?: 10
+            """(?:var|let|const)\s+(\w+)\s*=\s*(?:[\w.]+\.toString\s*\(\s*(\d*)\s*\)|String\(\s*\w+\s*\)|String\(\s*\w+\.toString\s*\(\s*(\d*)\s*\)\s*\))"""
+        ).find(body) ?: run {
+            log("gateNonce: nonceVar not found")
+            return null
+        }
+        val nonceVar = nonceMatch.groupValues[1]
+        val radix = nonceMatch.groupValues[2].toIntOrNull()
+            ?: nonceMatch.groupValues[3].toIntOrNull()
+            ?: 10
+        log("gateNonce: nonceVar=$nonceVar radix=$radix salt=$salt")
 
+        // Karşılaştırma
         val maskMatch = Regex(
-            """\(\s*\w+\(([^)]+)\)\[(\d+)\]\s*(>>>|&)\s*(\d+)\s*\)\s*===?\s*0"""
-        ).find(body) ?: return null
+            """\(?\s*\(?\s*\w+\s*\(([^)]+)\)\s*\[(\d+)\]\s*(>>>|>>|<<|&|\|)\s*(\d+)\s*\)?\s*(?:===?|!==?|>|<|>=|<=)\s*0"""
+        ).find(body) ?: run {
+            log("gateNonce: mask not found")
+            return null
+        }
         val parts = maskMatch.groupValues[1].split('+').map { it.trim() }
         val wordIndex = maskMatch.groupValues[2].toIntOrNull() ?: return null
         val operation = maskMatch.groupValues[3]
         val rhs = maskMatch.groupValues[4].toLongOrNull() ?: return null
         if (rhs !in 0L..31L) return null
+        log("gateNonce: parts=$parts idx=$wordIndex op=$operation rhs=$rhs")
 
         for (i in 0 until 50_000_000) {
             val nonce = java.lang.Long.toString(i.toLong(), radix)
             val message = buildString {
                 for (part in parts) {
-                    when (part) {
-                        nonceVariable -> append(n)
-                        saltVariable -> append(salt)
-                        nonceValueVariable -> append(nonce)
+                    when {
+                        part == firstArg -> append(n)
+                        part == nonceVar -> append(nonce)
+                        saltVarName.isNotEmpty() && part == saltVarName -> append(salt)
                         else -> append(part.trim('\'', '"'))
                     }
                 }
             }
             val word = wordAt(message, wordIndex)
-            val valid = if (operation == ">>>") {
-                (word ushr rhs.toInt()) == 0L
-            } else {
-                (word and rhs) == 0L
+            val valid = when (operation) {
+                ">>>" -> (word ushr rhs.toInt()) == 0L
+                ">>" -> (word shr rhs.toInt()) == 0L
+                "<<" -> ((word shl rhs.toInt()) and 0xFFFFFFFFL) == 0L
+                "&" -> (word and rhs) == 0L
+                "|" -> (word or rhs) == rhs
+                else -> false
             }
-            if (valid) return nonce
+            if (valid) {
+                log("gateNonce: found nonce=$nonce (i=$i)")
+                return nonce
+            }
         }
+        log("gateNonce: search exhausted")
         return null
     }
 
