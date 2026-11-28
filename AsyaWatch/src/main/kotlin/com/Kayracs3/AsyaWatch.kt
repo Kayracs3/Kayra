@@ -9,16 +9,8 @@ import org.jsoup.nodes.Element
 import java.net.URI
 import java.security.MessageDigest
 import java.net.URLEncoder
+import java.util.concurrent.ConcurrentHashMap
 
-/**
- * AsyaWatch sağlayıcısı - DÜZELTİLMİŞ SÜRÜM
- * [FIX] hashCall prefix kesme (outer call parantezleri)
- * [FIX] BE + LE word extraction
- * [FIX] Birden fazla shift kombinasyonu
- * [FIX] nm.php -> master.m3u8 fallback
- * [FIX] parseNpConfig brace-counting
- * [FIX] Host kontrolü contains("pichive")
- */
 class AsyaWatchProvider : MainAPI() {
     override var name = "AsyaWatch"
     override var mainUrl = "https://asyawatch.com"
@@ -55,6 +47,9 @@ class AsyaWatchProvider : MainAPI() {
     private val playerUrlRegex = Regex(
         """(?i)["'](?:src|master|file|source|url)["']\s*:\s*["']((?:https?:)?//[^"']+)["']"""
     )
+
+    // [FIX #3] Gate proof cache: aynı 'n' için tekrar hesaplamıyoruz
+    private val gateCache = ConcurrentHashMap<String, String>()
 
     private fun log(msg: String) = android.util.Log.d("AsyaWatch", msg)
 
@@ -286,14 +281,18 @@ class AsyaWatchProvider : MainAPI() {
             }
 
             val candidateHost = runCatching { URI(candidate).host.orEmpty().lowercase() }.getOrDefault("")
+            val isPichiveHost = candidateHost.contains("pichive", ignoreCase = true)
 
-            if (candidateHost.contains("pichive", ignoreCase = true)) {
+            if (isPichiveHost) {
                 log("Trying extractFourPichive: $candidate")
                 val fourPichiveFound = runCatching {
                     extractFourPichive(candidate, data, subtitleCallback, callback)
                 }.getOrDefault(false)
                 log("extractFourPichive result=$fourPichiveFound")
                 if (fourPichiveFound) { found = true; continue }
+                // [FIX] Pichive host'ları için loadExtractor fallback YAPMA
+                log("extract4p failed, skipping loadExtractor for pichive host")
+                continue
             }
 
             var candidateFound = false
@@ -313,6 +312,7 @@ class AsyaWatchProvider : MainAPI() {
             val origin = Regex("""^https?://[^/]+""").find(candidate)?.value
             val token = Regex("""(?i)openPlayer\s*\(\s*['"]([^'"]+)""").find(embed)?.groupValues?.getOrNull(1)
 
+            // [FIX] source2.php branch - kör dönüşüm yok, sadece buildPichiveCandidateUrls
             if (!origin.isNullOrBlank() && !token.isNullOrBlank()) {
                 val sourceText = runCatching {
                     app.get("$origin/source2.php?v=$token",
@@ -320,27 +320,41 @@ class AsyaWatchProvider : MainAPI() {
                         referer = candidate).text.replace("\\/", "/")
                 }.getOrNull().orEmpty()
                 val playlistArray = runCatching { JSONObject(sourceText).optJSONArray("playlist") }.getOrNull()
+
                 if (playlistArray != null) {
+                    val embedProof = runCatching { pichiveGateNonce(embed) }.getOrNull()
+
                     for (i in 0 until playlistArray.length()) {
                         val item = playlistArray.optJSONObject(i) ?: continue
                         val label = item.optString("title").trim().ifBlank { "AsyaWatch" }
                         val sources = item.optJSONArray("sources") ?: continue
+
                         for (j in 0 until sources.length()) {
                             val rawFile = sources.optJSONObject(j)?.optString("file")
                                 ?.takeIf { it.startsWith("http", true) } ?: continue
-                            val master = if (rawFile.contains("/nm.php", true)) {
-                                rawFile.replace("/nm.php", "/master.m3u8")
-                            } else rawFile
-                            val path = master.substringBefore('?').lowercase()
-                            val type = if (path.endsWith(".mp4") || path.endsWith(".webm")) ExtractorLinkType.VIDEO
-                            else if (path.endsWith(".mpd")) ExtractorLinkType.DASH else ExtractorLinkType.M3U8
-                            callback(newExtractorLink(name, label, master, type) {
-                                this.referer = candidate
-                                this.quality = Qualities.Unknown.value
-                                this.headers = mapOf("User-Agent" to ua, "Referer" to candidate)
-                            })
-                            candidateFound = true
-                            found = true
+
+                            val rawUri = runCatching { URI(rawFile) }.getOrNull()
+                            val rawHost = rawUri?.host.orEmpty()
+                            val rawPath = rawUri?.path.orEmpty()
+
+                            val urlsToTry = buildPichiveCandidateUrls(rawFile, rawPath, rawHost, embedProof)
+                            log("source2.php: urlsToTry=$urlsToTry")
+
+                            val verifyHeaders = headers + mapOf("Referer" to candidate, "Accept" to "*/*")
+                            for (url in urlsToTry) {
+                                if (!verifyStreamUrl(url, candidate, verifyHeaders)) continue
+
+                                val path = url.substringBefore('?').lowercase()
+                                val type = if (path.endsWith(".mp4") || path.endsWith(".webm")) ExtractorLinkType.VIDEO
+                                else if (path.endsWith(".mpd")) ExtractorLinkType.DASH else ExtractorLinkType.M3U8
+                                callback(newExtractorLink(name, label, url, type) {
+                                    this.referer = candidate
+                                    this.quality = Qualities.Unknown.value
+                                    this.headers = mapOf("User-Agent" to ua, "Referer" to candidate)
+                                })
+                                candidateFound = true
+                                found = true
+                            }
                         }
                     }
                 }
@@ -350,20 +364,17 @@ class AsyaWatchProvider : MainAPI() {
                 .findAll(embed).map { it.groupValues[1].replace("\\/", "/") }.distinct()
 
             for (rawMaster in rawMasters) {
-                val masterM3u8 = if (rawMaster.contains("/nm.php")) rawMaster.replace("/nm.php", "/master.m3u8") else rawMaster
-                val masterWithProof = pichiveSign(embed, rawMaster)
+                val rawUri = runCatching { URI(rawMaster) }.getOrNull()
+                val rawHost = rawUri?.host.orEmpty()
+                val rawPath = rawUri?.path.orEmpty()
+                val embedProof = runCatching { pichiveGateNonce(embed) }.getOrNull()
 
-                val urlsToTry = linkedSetOf<String>()
-                if (masterM3u8 != rawMaster) urlsToTry.add(masterM3u8)
-                if (masterWithProof != rawMaster) urlsToTry.add(masterWithProof)
-                urlsToTry.add(rawMaster)
+                val urlsToTry = buildPichiveCandidateUrls(rawMaster, rawPath, rawHost, embedProof)
+                log("rawMasters: urlsToTry=$urlsToTry")
 
+                val verifyHeaders = headers + mapOf("Referer" to candidate, "Accept" to "*/*")
                 for (master in urlsToTry) {
-                    val playlist = runCatching {
-                        app.get(master, headers = headers + mapOf("Accept" to "*/*", "Referer" to candidate),
-                            referer = candidate).text
-                    }.getOrNull().orEmpty()
-                    if (!playlist.trimStart().startsWith("#EXTM3U", true)) continue
+                    if (!verifyStreamUrl(master, candidate, verifyHeaders)) continue
                     callback(newExtractorLink(name, "AsyaWatch", master, ExtractorLinkType.M3U8) {
                         this.referer = candidate
                         this.quality = Qualities.Unknown.value
@@ -398,6 +409,102 @@ class AsyaWatchProvider : MainAPI() {
         return found
     }
 
+    // [FIX] Domain-aware URL üretimi (kör dönüşüm yok)
+    private fun buildPichiveCandidateUrls(
+        rawFile: String,
+        rawPath: String,
+        rawHost: String,
+        proof: String?,
+    ): List<String> {
+        val urls = linkedSetOf<String>()
+        val isPichive = rawHost.contains("pichive", ignoreCase = true)
+        val isFourPichive = rawHost.startsWith("four.", ignoreCase = true)
+        val isNmPhp = rawPath.equals("/nm.php", true) || rawPath.equals("/nl.php", true)
+
+        if (!isPichive || !isNmPhp) {
+            if (proof != null) urls.add(appendQueryParameter(rawFile, "p", proof))
+            urls.add(rawFile)
+            return urls.toList()
+        }
+
+        val masterM3u8 = rawFile.replace("/nm.php", "/master.m3u8").replace("/nl.php", "/master.m3u8")
+
+        if (isFourPichive) {
+            // four.pichive.online: SADECE nm.php (master.m3u8 bu domain'de 404 veriyor)
+            if (proof != null) urls.add(appendQueryParameter(rawFile, "p", proof))
+            urls.add(rawFile)
+        } else {
+            // pichive.online: master.m3u8 çalışıyor → önce onu dene
+            urls.add(masterM3u8)
+            if (proof != null) urls.add(appendQueryParameter(masterM3u8, "p", proof))
+            if (proof != null) urls.add(appendQueryParameter(rawFile, "p", proof))
+            urls.add(rawFile)
+        }
+        return urls.toList()
+    }
+
+    // [FIX #1] Medya türüne göre doğrulama (MP4/DASH/HLS)
+    private suspend fun verifyStreamUrl(
+        url: String,
+        referer: String,
+        requestHeaders: Map<String, String>,
+    ): Boolean = runCatching {
+        val path = url.substringBefore('?').substringBefore('#').lowercase()
+        val resp = app.get(url, headers = requestHeaders, referer = referer, allowRedirects = true)
+
+        if (!resp.isSuccessful) {
+            log("verify: HTTP ${resp.code} kind=${mediaKind(path)} $url")
+            return@runCatching false
+        }
+
+        val ct = resp.headers["content-type"].orEmpty().lowercase()
+
+        when {
+            path.endsWith(".mp4") || path.endsWith(".webm") -> {
+                // Video: içeriği okumadan sadece kabul edelim
+                log("verify[video]: HTTP ${resp.code} ct=$ct $url")
+                true
+            }
+            path.endsWith(".mpd") -> {
+                val trimmed = resp.text.trimStart()
+                val ok = trimmed.startsWith("<?xml", true) || trimmed.contains("<MPD", true)
+                log("verify[dash]: ok=$ok ct=$ct $url")
+                ok
+            }
+            else -> {
+                // .m3u8 veya /nm.php /nl.php /nsub.php (playlist sunucuları)
+                val trimmed = resp.text.trimStart()
+                val isM3u8 = trimmed.startsWith("#EXTM3U", true) || ct.contains("mpegurl")
+                log("verify[hls]: isM3u8=$isM3u8 ct=$ct first='${trimmed.take(50)}' $url")
+                if (isM3u8) logHlsStructure(trimmed, url)
+                isM3u8
+            }
+        }
+    }.getOrDefault(false)
+
+    private fun mediaKind(path: String): String = when {
+        path.endsWith(".m3u8") -> "HLS"
+        path.endsWith(".mpd") -> "DASH"
+        path.endsWith(".mp4") -> "MP4"
+        path.endsWith(".webm") -> "WEBM"
+        else -> "OTHER"
+    }
+
+    // [FIX #5] Sadece log — ağ isteği yok, ucuz teşhis
+    private fun logHlsStructure(text: String, baseUrl: String) {
+        val lines = text.lines()
+        val isMaster = lines.any { it.contains("#EXT-X-STREAM-INF") }
+        if (isMaster) {
+            val variant = lines.dropWhile { !it.contains("#EXT-X-STREAM-INF") }
+                .drop(1).firstOrNull { it.isNotBlank() && !it.startsWith("#") }
+            log("hls-master variant=${absoluteUrl(variant?.trim(), baseUrl)}")
+        } else {
+            val seg = lines.dropWhile { !it.startsWith("#EXTINF") }
+                .drop(1).firstOrNull { it.isNotBlank() && !it.startsWith("#") }
+            log("hls-variant first-seg=${absoluteUrl(seg?.trim(), baseUrl)}")
+        }
+    }
+
     private fun looksLikePlayerUrl(url: String): Boolean {
         val value = url.lowercase()
         return url.isMediaUrl() || listOf("iframe", "player", "pichive", "nm.php", "nl.php",
@@ -411,15 +518,29 @@ class AsyaWatchProvider : MainAPI() {
         val parsed = runCatching { org.jsoup.Jsoup.parse(normalized, baseUrl) }.getOrNull()
         parsed?.select("iframe, video, source, embed")?.forEach { element ->
             for (attr in listOf("src", "data-src", "data-url", "data-embed", "href")) {
-                absoluteUrl(element.attr(attr), baseUrl)?.let(candidates::add)
+                val abs = absoluteUrl(element.attr(attr), baseUrl) ?: continue
+                if (isBarePichiveDomain(abs)) continue
+                candidates.add(abs)
             }
         }
         Regex("""(?i)(?:https?:)?//[^"'<>\\\s]+""").findAll(normalized).forEach { match ->
             val rawUrl = match.value.trimEnd('\\', ')', ']', ',', ';', '"')
             val absolute = absoluteUrl(rawUrl, baseUrl) ?: return@forEach
-            if (looksLikePlayerUrl(absolute)) candidates.add(absolute)
+            if (!looksLikePlayerUrl(absolute)) return@forEach
+            if (isBarePichiveDomain(absolute)) return@forEach
+            candidates.add(absolute)
         }
         return candidates.toList()
+    }
+
+    // [FIX] Bare pichive domain filtresi (ContentX gürültüsünü engeller)
+    private fun isBarePichiveDomain(url: String): Boolean {
+        val uri = runCatching { URI(url) }.getOrNull() ?: return false
+        val host = uri.host.orEmpty()
+        if (!host.contains("pichive", ignoreCase = true)) return false
+        val path = uri.path.orEmpty()
+        val query = uri.query.orEmpty()
+        return path.isBlank() || path == "/" || query.isBlank()
     }
 
     private fun extractPageSourceEmbeds(document: org.jsoup.nodes.Document, baseUrl: String): Set<String> {
@@ -447,14 +568,19 @@ class AsyaWatchProvider : MainAPI() {
             val parsed = runCatching { org.jsoup.Jsoup.parse(html, baseUrl) }.getOrNull()
             parsed?.select("iframe[src], iframe[data-src], video[src], source[src], embed[src]")?.forEach { element ->
                 val rawUrl = sequenceOf(element.attr("src"), element.attr("data-src")).firstOrNull { it.isNotBlank() }
-                absoluteUrl(rawUrl, baseUrl)?.let(found::add)
+                val abs = absoluteUrl(rawUrl, baseUrl) ?: return@forEach
+                if (!isBarePichiveDomain(abs)) found.add(abs)
             }
             Regex("""(?i)<iframe[^>]+src\s*=\s*["']([^"']+)["']""").findAll(html).forEach {
-                absoluteUrl(it.groupValues[1], baseUrl)?.let(found::add)
+                val abs = absoluteUrl(it.groupValues[1], baseUrl) ?: return@forEach
+                if (!isBarePichiveDomain(abs)) found.add(abs)
             }
             Regex("""(?i)(?:https?:)?//[^"'<>\\\s]+""").findAll(html).map { cleanUrl(it.value) }
                 .filter { it.contains("pichive", true) || it.contains("hotlinger", true) || it.contains("playru", true) }
-                .forEach { absoluteUrl(it, baseUrl)?.let(found::add) }
+                .forEach {
+                    val abs = absoluteUrl(it, baseUrl) ?: return@forEach
+                    if (!isBarePichiveDomain(abs)) found.add(abs)
+                }
         }
         fun walk(value: Any?) {
             when (value) {
@@ -523,7 +649,7 @@ class AsyaWatchProvider : MainAPI() {
     }
 
     private fun appendQueryParameter(url: String, key: String, value: String): String {
-        if (Regex("""(?i)(?:[?&])${Regex.escape(key)}=""").containsMatchIn(url)) return url
+        if (Regex("""(?i)[?&]${Regex.escape(key)}=""").containsMatchIn(url)) return url
         val separator = if (url.contains("?")) "&" else "?"
         return "$url$separator$key=$value"
     }
@@ -540,6 +666,7 @@ class AsyaWatchProvider : MainAPI() {
         )
     }
 
+    // [FIX #2] extractFourPichive - güçlendirilmiş teşhis log'u
     private suspend fun extractFourPichive(
         iframeUrl: String,
         referer: String,
@@ -555,10 +682,12 @@ class AsyaWatchProvider : MainAPI() {
         val html = response.text
         log("extract4p: html len=${html.length}")
 
-        val config = parseNpConfig(html) ?: return false
+        val config = parseNpConfig(html) ?: run { log("extract4p: NP_CONFIG yok"); return false }
         val gate = config.optJSONObject("gate")
         val proof = if (gate != null) runCatching { pichiveGateNonce(html) }.getOrNull() else null
-        log("extract4p: gate=$gate proof=$proof")
+
+        // [FIX] gate/proof durumunu net ayır
+        log("extract4p: gate_present=${gate != null} proof_computed=${proof != null} proof=$proof")
 
         val origin = runCatching { URI(iframeUrl).let { it.scheme + "://" + it.authority } }
             .getOrDefault("https://four.pichive.online")
@@ -589,13 +718,24 @@ class AsyaWatchProvider : MainAPI() {
 
         val sources = config.optJSONArray("sources") ?: run { log("extract4p: sources yok"); return false }
         var emitted = false
+
         for (i in 0 until sources.length()) {
             val source = sources.optJSONObject(i) ?: continue
             val rawMaster = sequenceOf("master", "url", "file", "src")
                 .mapNotNull { key -> source.optString(key).takeIf { it.isNotBlank() && !it.equals("null", true) } }
-                .firstOrNull() ?: continue
-            val masterUrl = absoluteUrl(rawMaster, iframeUrl) ?: continue
-            val parsed = runCatching { URI(masterUrl) }.getOrNull() ?: continue
+                .firstOrNull() ?: run {
+                    log("extract4p: source[$i] master/url/file/src yok")
+                    continue
+                }
+
+            val masterUrl = absoluteUrl(rawMaster, iframeUrl) ?: run {
+                log("extract4p: source[$i] absoluteUrl fail raw='$rawMaster'")
+                continue
+            }
+            val parsed = runCatching { URI(masterUrl) }.getOrNull() ?: run {
+                log("extract4p: source[$i] URI parse fail $masterUrl")
+                continue
+            }
             val masterHost = parsed.host.orEmpty()
             val masterPath = parsed.path.orEmpty()
 
@@ -603,7 +743,7 @@ class AsyaWatchProvider : MainAPI() {
             val validPath = masterPath.equals("/nm.php", true) || masterPath.equals("/nl.php", true) ||
                 masterPath.endsWith(".m3u8", true) || masterPath.endsWith(".mp4", true) || masterPath.endsWith(".mpd", true)
             if (!validHost || !validPath) {
-                log("extract4p: skip host=$masterHost path=$masterPath")
+                log("extract4p: source[$i] skip host=$masterHost path=$masterPath")
                 continue
             }
 
@@ -611,48 +751,58 @@ class AsyaWatchProvider : MainAPI() {
                 .mapNotNull { key -> source.optString(key).takeIf { it.isNotBlank() && !it.equals("null", true) } }
                 .firstOrNull() ?: "Orijinal"
 
-            val urlsToTry = linkedSetOf<String>()
+            val urlsToTry = buildPichiveCandidateUrls(masterUrl, masterPath, masterHost, proof)
+            log("extract4p: source[$i] label='$label' urls=$urlsToTry")
 
-            if (masterPath.equals("/nm.php", true) || masterPath.equals("/nl.php", true)) {
-                val masterM3u8 = masterUrl
-                    .replace("/nm.php", "/master.m3u8")
-                    .replace("/nl.php", "/master.m3u8")
-                urlsToTry.add(masterM3u8)
-            }
-            if (proof != null) {
-                urlsToTry.add(appendQueryParameter(masterUrl, "p", proof))
-            }
-            urlsToTry.add(masterUrl)
-
-            log("extract4p: trying urls=$urlsToTry")
-
+            var anyEmittedForSource = false
             for (finalMaster in urlsToTry) {
+                log("extract4p: verify try $finalMaster")
+                if (!verifyStreamUrl(finalMaster, iframeUrl, mediaHeaders)) {
+                    log("extract4p: verify FAILED $finalMaster")
+                    continue
+                }
+                log("extract4p: verify OK $finalMaster")
+
                 val finalPath = finalMaster.substringBefore('?').lowercase()
                 val type = when {
                     finalPath.endsWith(".mp4") -> ExtractorLinkType.VIDEO
                     finalPath.endsWith(".mpd") -> ExtractorLinkType.DASH
                     else -> ExtractorLinkType.M3U8
                 }
-                log("extract4p: emit $finalMaster (label=$label)")
                 callback(newExtractorLink(source = name, name = "$name $label", url = finalMaster, type = type) {
                     this.referer = iframeUrl
                     this.headers = mediaHeaders
                     this.quality = Qualities.Unknown.value
                 })
                 emitted = true
+                anyEmittedForSource = true
+            }
+
+            if (!anyEmittedForSource) {
+                log("extract4p: WARN source[$i] label='$label' hiçbir URL preflight'ı geçemedi")
             }
         }
         log("extract4p: emitted=$emitted")
         return emitted
     }
 
-    // ============================================================
-    // [FIX] pichiveGateNonce - outer call prefix kesme + BE/LE + multi shift
-    // ============================================================
+    // [FIX #3] Cache'li sarmalayıcı — aynı 'n' için tekrar hesaplamaz
     private fun pichiveGateNonce(html: String): String? {
+        val gateN = Regex(""""n"\s*:\s*"([^"]+)"""").find(html)?.groupValues?.get(1)
+            ?: return null
+        gateCache[gateN]?.let {
+            log("gateNonce: cache hit n=$gateN nonce=$it")
+            return it
+        }
+        val result = computeGateNonce(html, gateN)
+        if (result != null) gateCache[gateN] = result
+        return result
+    }
+
+    // [FIX #3] Asıl hesaplama: fallback cap 5M (TV için güvenli)
+    private fun computeGateNonce(html: String, n: String): String? {
         val gateBody = Regex(""""gate"\s*:\s*(\{[\s\S]*?\})""", RegexOption.DOT_MATCHES_ALL)
             .find(html)?.groupValues?.get(1) ?: html
-        val n = Regex(""""n"\s*:\s*"([^"]+)"""").find(gateBody)?.groupValues?.get(1) ?: return null
         val bits = Regex(""""b"\s*:\s*(\d+)"""").find(gateBody)?.groupValues?.get(1)?.toIntOrNull() ?: 12
 
         val digest = MessageDigest.getInstance("SHA-256")
@@ -676,10 +826,10 @@ class AsyaWatchProvider : MainAPI() {
             """(?:window\.)?NP_GATE\s*=\s*(?:function\s*\(\s*(\w+)\s*,\s*(\w+)\s*\)\s*\{([\s\S]*?)\}|\(\s*(\w+)\s*,\s*(\w+)\s*\)\s*=>\s*\{([\s\S]*?)\})\s*;?""",
             RegexOption.DOT_MATCHES_ALL,
         ).find(html) ?: run {
-            // Fallback: NP_GATE yoksa brute force (n:i formatı, BE)
-            log("gateNonce: NP_GATE fn yok, brute force")
+            // TV için cap 5M
+            log("gateNonce: NP_GATE fn yok, brute force (cap 5M)")
             val shift = 32 - bits
-            for (i in 0 until 20_000_000) {
+            for (i in 0 until 5_000_000) {
                 val bytes = digest.digest("$n:$i".toByteArray(Charsets.UTF_8))
                 if (wordAtBE(bytes, 0) ushr shift == 0L) {
                     log("gateNonce: brute found $i")
@@ -708,23 +858,26 @@ class AsyaWatchProvider : MainAPI() {
         val rawHashCall = hashCallMatch.groupValues[1].trim()
         val wordIndex = hashCallMatch.groupValues[2].toIntOrNull() ?: 0
 
-        // [FIX] Başındaki outer call prefix'ini kes: "(_rig(_pax+..." -> "_pax+..."
         val hashCall = rawHashCall.split('(').last().ifBlank { rawHashCall }
         log("gateNonce: rawHashCall=$rawHashCall cleanHashCall=$hashCall wordIndex=$wordIndex")
 
         val shiftExpr = Regex("""\[\d+\]\s*(>>>|>>)\s*(\(\s*\d+\s*-\s*\w+\s*\)|\d+)""").find(body)
         val defaultShift = 32 - bits
         val shiftsToTry = linkedSetOf<Int>()
+
         if (shiftExpr != null) {
             val shiftRaw = shiftExpr.groupValues[2]
             val shiftVal = if (shiftRaw.contains("-")) {
-                val literal = Regex("""(\d+)\s*-\s*\w+""").find(shiftRaw)?.groupValues?.get(1)?.toIntOrNull() ?: 32
+                val literal = Regex("""(\d+)\s*-\s*\w+""")
+                    .find(shiftRaw)?.groupValues?.get(1)?.toIntOrNull() ?: 32
                 (literal - bits).coerceIn(0, 31)
-            } else shiftRaw.toIntOrNull()?.coerceIn(0, 31) ?: defaultShift
+            } else {
+                shiftRaw.toIntOrNull()?.coerceIn(0, 31) ?: defaultShift
+            }
             shiftsToTry.add(shiftVal)
         }
         shiftsToTry.add(defaultShift)
-        log("gateNonce: shifts=$shiftsToTry salt=$salt nonceVar=$nonceVar firstArg=$firstArg")
+        log("gateNonce: shifts=$shiftsToTry salt=$salt nonceVar=$nonceVar firstArg=$firstArg radix=$radix")
 
         val callParts = hashCall.split('+').map { it.trim() }
 
@@ -756,10 +909,12 @@ class AsyaWatchProvider : MainAPI() {
         return null
     }
 
+    // [FIX #4] pichiveSign artık appendQueryParameter kullanıyor (çift p= engellendi)
     private fun pichiveSign(html: String, url: String): String {
-        if (!(url.contains("/nm.php") || url.contains("/nsub.php")) || url.contains("&p=")) return url
+        if (!(url.contains("/nm.php") || url.contains("/nsub.php"))) return url
+        if (Regex("""[?&]p=""").containsMatchIn(url)) return url
         val nonce = pichiveGateNonce(html) ?: return url
-        return "$url&p=$nonce"
+        return appendQueryParameter(url, "p", nonce)
     }
 
     private fun String.isMediaUrl(): Boolean {
