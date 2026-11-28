@@ -2,6 +2,15 @@
 
 ## 2026-11-28
 
+<!-- kayra-commit:dbcfa4b64a3f044e82e9eacc6db23ef2897ac730 -->
+### Fix FilmMakinesi poster URLs and image request headers
+
+- Etkilenen alanlar: FilmMakinesi
+- Commit: [dbcfa4b](https://github.com/Kayracs3/Kayra/commit/dbcfa4b64a3f044e82e9eacc6db23ef2897ac730)
+
+
+## 2026-11-28
+
 <!-- kayra-commit:104c4b676addf8d5ba667db405752c1cea7373b8 -->
 ### Update FilmMakinesi.kt
 
