@@ -373,7 +373,7 @@ class AsyaWatchProvider : MainAPI() {
             }
 
             val rawMasters = Regex("""(?i)"(?:master|file)"\s*:\s*"(https?://[^"]+)"""")
-                .findAll(embed).map { it.groupValues[1].replace("\\/", "/") }.distinct()
+                .findAll(embed).map { it.groupValues[1].replace("\\/", "/") }.distinct().toList()
 
             if (rawMasters.isNotEmpty()) {
                 val embedProof = runCatching { pichiveGateNonce(embed) }.getOrNull()
