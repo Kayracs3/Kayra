@@ -2,6 +2,15 @@
 
 ## 2026-11-28
 
+<!-- kayra-commit:206e66cdf0f68068f9a6068d77b85b9d8cc082db -->
+### Enhance Pichive media extraction and logging
+
+- Etkilenen alanlar: AsyaWatch
+- Commit: [206e66c](https://github.com/Kayracs3/Kayra/commit/206e66cdf0f68068f9a6068d77b85b9d8cc082db)
+
+
+## 2026-11-28
+
 <!-- kayra-commit:71dad4bd10d8266e5978d31e804a926e5e58a469 -->
 ### Refactor AsyaWatchProvider and fix Pichive handling
 
