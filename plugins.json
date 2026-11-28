@@ -481,10 +481,10 @@
     },
     {
         "iconUrl": "https://www.google.com/s2/favicons?domain=filmmakinesi.to&sz=%size%",
-        "fileHash": "sha256-f21c1ee0171df27814c488c296770cde4104df2e77e820623dfbca5031a51570",
+        "fileHash": "sha256-de6ef9331c8fdd97c912b2445586427cb42e5111ad255a07c387a56fce47e187",
         "apiVersion": 1,
         "repositoryUrl": "https://github.com/Kayracs3/Kayra",
-        "fileSize": 25623,
+        "fileSize": 31961,
         "status": 1,
         "language": "tr",
         "authors": [
