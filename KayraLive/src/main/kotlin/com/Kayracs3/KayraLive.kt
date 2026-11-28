@@ -124,7 +124,7 @@ class KayraLive(private val context: Context) : MainAPI() {
          */
         private fun extractXtreamCredentials(raw: String): XtreamCredentials? =
             runCatching {
-                val value = raw.trim().replace("\\\\&", "&")
+                val value = raw.trim().replace("\\&", "&")
                 val uri = URI(value)
                 if (!uri.path.orEmpty().substringAfterLast('/').equals("get.php", true)) {
                     return@runCatching null

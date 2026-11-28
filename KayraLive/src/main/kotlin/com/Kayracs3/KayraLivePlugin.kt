@@ -23,7 +23,7 @@ class KayraLivePlugin : Plugin() {
                     InputType.TYPE_TEXT_FLAG_MULTI_LINE
                 setSingleLine(false)
                 maxLines = 6
-                hint = "HTTPS M3U veya KSTV Xtream URL'si"
+                hint = "HTTPS M3U veya Xtream get.php URL'si"
                 setText(provider.configuredPlaylistUrl)
             }
 

@@ -1,6 +1,6 @@
-version = 12
+version = 13
 cloudstream {
-    description = "Kullanıcının yetkili M3U/M3U8 listeleri için canlı TV sağlayıcısı"
+    description = "Yetkili M3U/M3U8 ve Xtream Player API kaynakları için canlı TV sağlayıcısı"
     authors = listOf("Kayracs3")
     status = 3
     tvTypes = listOf("Live")
