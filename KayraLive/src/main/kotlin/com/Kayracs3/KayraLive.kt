@@ -415,15 +415,40 @@ class KayraLive(private val context: Context) : MainAPI() {
         val usernamePath = encodePathSegment(credentials.username)
         val passwordPath = encodePathSegment(credentials.password)
         val result = linkedMapOf<String, Channel>()
+        var skippedInvalidItem = 0
+        var skippedMissingName = 0
+        var skippedMissingId = 0
+        var skippedInvalidId = 0
+        var skippedRestrictedCategory = 0
+        var skippedRestrictedName = 0
+        var skippedInvalidUrl = 0
 
         for (index in 0 until streams.length()) {
-            val item = streams.optJSONObject(index) ?: continue
-            val name = jsonText(item, "name") ?: continue
-            val streamId = jsonText(item, "stream_id") ?: continue
-            if (!streamId.matches(Regex("[A-Za-z0-9_-]{1,32}"))) continue
+            val item = streams.optJSONObject(index)
+            if (item == null) {
+                skippedInvalidItem++
+                continue
+            }
+            val name = jsonText(item, "name")
+            if (name == null) {
+                skippedMissingName++
+                continue
+            }
+            val streamId = jsonText(item, "stream_id")
+            if (streamId == null) {
+                skippedMissingId++
+                continue
+            }
+            if (!streamId.matches(Regex("[A-Za-z0-9_-]{1,32}"))) {
+                skippedInvalidId++
+                continue
+            }
 
             val categoryId = jsonText(item, "category_id").orEmpty()
-            if (categoryId.isNotBlank() && categoryId in restrictedCategoryIds) continue
+            if (categoryId.isNotBlank() && categoryId in restrictedCategoryIds) {
+                skippedRestrictedCategory++
+                continue
+            }
 
             // Keep every stream with a usable category label. Providers sometimes
             // return a stream category ID that is absent from get_live_categories.
@@ -432,7 +457,10 @@ class KayraLive(private val context: Context) : MainAPI() {
                 ?: categoryId.takeIf { it.isNotBlank() }?.let { "Diğer ($it)" }
                 ?: "Diğer"
 
-            if (isRestricted(name, group, name)) continue
+            if (isRestricted(name, group, name)) {
+                skippedRestrictedName++
+                continue
+            }
 
             val extension = jsonText(item, "container_extension")
                 ?.lowercase()
@@ -451,7 +479,11 @@ class KayraLive(private val context: Context) : MainAPI() {
                 }
             }
 
-            val streamUrl = directUrl ?: safeStreamUrl(generatedUrl) ?: continue
+            val streamUrl = directUrl ?: safeStreamUrl(generatedUrl)
+            if (streamUrl == null) {
+                skippedInvalidUrl++
+                continue
+            }
             val logo = jsonText(item, "stream_icon")?.let { safeHttpsUrl(it) }
             val channel = Channel(name, streamUrl, group, logo)
             result.putIfAbsent(channelKey(channel), channel)
@@ -461,7 +493,15 @@ class KayraLive(private val context: Context) : MainAPI() {
             compareBy<Channel> { it.group.lowercase() }
                 .thenBy { it.name.lowercase() }
         )
-        println("KayraLive: Xtream Player API ${channels.size} canlı kanal döndürdü.")
+        val sortedNames = channels.map { it.name }.sortedWith(String.CASE_INSENSITIVE_ORDER)
+        println(
+            "KayraLive: Xtream teşhis raw=${streams.length()}, accepted=${channels.size}, " +
+                "invalidItem=$skippedInvalidItem, missingName=$skippedMissingName, " +
+                "missingId=$skippedMissingId, invalidId=$skippedInvalidId, " +
+                "restrictedCategory=$skippedRestrictedCategory, restrictedName=$skippedRestrictedName, " +
+                "invalidUrl=$skippedInvalidUrl, first=${sortedNames.firstOrNull().orEmpty()}, " +
+                "last=${sortedNames.lastOrNull().orEmpty()}"
+        )
         return channels
     }
 
