@@ -349,14 +349,14 @@ class FilmMakinesi : MainAPI() {
      * URL'lerini toplar. Özel HLS ayrıştırmasında loadExtractor kullanılmadığı
      * için bu altyazıların ayrıca subtitleCallback'e aktarılması gerekir.
      */
-    private fun extractPlayerSubtitles(
+    private suspend fun extractPlayerSubtitles(
         html: String,
         playerUrl: String,
         subtitleCallback: (SubtitleFile) -> Unit,
     ) {
         val emitted = linkedSetOf<String>()
 
-        fun emit(rawUrl: String, rawLabel: String? = null) {
+        suspend fun emit(rawUrl: String, rawLabel: String? = null) {
             val cleaned = rawUrl
                 .replace("\\/", "/")
                 .replace("\\u002F", "/", ignoreCase = true)
