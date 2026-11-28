@@ -60,11 +60,9 @@ class FilmMakinesi : MainAPI() {
         "Accept" to "image/webp,image/jpeg,image/png,image/*;q=0.8,*/*;q=0.5"
     )
 
-    override val mainPage = mainPageOf(
-        "$mainUrl/" to "Ana Sayfa",
+    override val mainPage = mainPageOf(       
         "$mainUrl/filmler-fmuyqb/" to "Son Filmler",
-        "$mainUrl/yabanci-dizi-izle-2/" to "Son Diziler",
-        "$mainUrl/kesfet/" to "Keşfet",
+        "$mainUrl/yabanci-dizi-izle-2/" to "Son Diziler",       
         "$mainUrl/tur/aksiyon-fm1/film/" to "Aksiyon Filmleri",
         "$mainUrl/tur/aile-fm2/film/" to "Aile Filmleri",
         "$mainUrl/tur/animasyon-fm2/film/" to "Animasyon Filmleri",
@@ -73,22 +71,14 @@ class FilmMakinesi : MainAPI() {
         "$mainUrl/tur/gerilim-fm1/film/" to "Gerilim Filmleri",
         "$mainUrl/tur/gizem/film/" to "Gizem Filmleri",
         "$mainUrl/tur/komedi-fm1/film/" to "Komedi Filmleri",
-        "$mainUrl/tur/korku-fm2/film/" to "Korku Filmleri",
-        "$mainUrl/tur/macera-fm1/film/" to "Macera Filmleri",
+        "$mainUrl/tur/korku-fm2/film/" to "Korku Filmleri",       
         "$mainUrl/tur/romantik-fm1/film/" to "Romantik Filmleri",
         "$mainUrl/tur/aksiyon-fm1/dizi/" to "Aksiyon Dizileri",
         "$mainUrl/tur/animasyon-fm7/dizi/" to "Animasyon Dizileri",
         "$mainUrl/tur/bilim-kurgu-fm3/dizi/" to "Bilim Kurgu Dizileri",
-        "$mainUrl/tur/korku-fm2/dizi/" to "Korku Dizileri",
-        "$mainUrl/tur/macera-fm1/dizi/" to "Macera Dizileri",
+        "$mainUrl/tur/korku-fm2/dizi/" to "Korku Dizileri",       
         "$mainUrl/tur/romantik-fm1/dizi/" to "Romantik Dizileri",
-        "$mainUrl/yil/2026-fmfbkb/film/" to "2026 Filmleri",
-        "$mainUrl/yil/2026-fmfbkb/dizi/" to "2026 Dizileri",
-        "$mainUrl/yil/2025-fm4/film/" to "2025 Filmleri",
-        "$mainUrl/yil/2025-fm4/dizi/" to "2025 Dizileri",
-        "$mainUrl/ulke/turkiye-fm4/" to "Yerli İçerikler",
-        "$mainUrl/film-izle/olmeden-izlenmesi-gerekenler-fm1/" to "Ölmeden İzle",
-        "$mainUrl/seri-filmler-izle-1/" to "Seri Filmler",
+
     )
 
     // Cloudflare interceptor'lı merkezi app.get sarmalayıcı.
