@@ -241,7 +241,9 @@ class FilmMakinesi : MainAPI() {
     }
 
     private fun parseListPage(document: Document): List<SearchResponse> {
-        val anchors = document.select("a[href]")
+        // Nuvio'daki gibi önce poster sınıfına sahip kart bağlantılarını tara.
+        // Ardından diğer bağlantıları da koruyarak geriye dönük uyumluluğu sürdür.
+        val anchors = (document.select("a.poster[href]") + document.select("a[href]")).distinct()
         var detailLinks = 0
         var posterCount = 0
 
@@ -301,9 +303,12 @@ class FilmMakinesi : MainAPI() {
 
     private fun findCard(anchor: Element): Element? {
         val posterSelector =
-            "img,source,[data-poster],[data-image],[data-src],[data-background],[style*=background]"
+            "img,source,[data-poster],[data-image],[data-src],[data-lazy-src],[data-lazy-image]," +
+                "[data-img],[data-image-src],[data-original],[data-original-src],[data-src-url]," +
+                "[data-background],[data-lazy],[data-srcset],[data-lazy-srcset]," +
+                "[data-original-srcset],[srcset],[style*=background]"
 
-        if (anchor.selectFirst(posterSelector) != null) return anchor
+        if (anchor.hasClass("poster") || anchor.selectFirst(posterSelector) != null) return anchor
 
         var current: Element? = anchor
         repeat(7) {
@@ -333,11 +338,21 @@ class FilmMakinesi : MainAPI() {
         candidates.add(anchor)
         if (card != null) candidates.add(card)
         candidates.addAll(
-            anchor.select("img,source,[data-poster],[data-image],[data-src],[data-background],[style]")
+            anchor.select(
+                "img,source,[data-poster],[data-image],[data-src],[data-lazy-src],[data-lazy-image]," +
+                    "[data-img],[data-image-src],[data-original],[data-original-src],[data-src-url]," +
+                    "[data-background],[data-lazy],[data-srcset],[data-lazy-srcset]," +
+                    "[data-original-srcset],[srcset],[style]"
+            )
         )
         if (card != null) {
             candidates.addAll(
-                card.select("img,source,[data-poster],[data-image],[data-src],[data-background],[style]")
+                card.select(
+                    "img,source,[data-poster],[data-image],[data-src],[data-lazy-src],[data-lazy-image]," +
+                        "[data-img],[data-image-src],[data-original],[data-original-src],[data-src-url]," +
+                        "[data-background],[data-lazy],[data-srcset],[data-lazy-srcset]," +
+                        "[data-original-srcset],[srcset],[style]"
+                )
             )
         }
         return candidates.distinct().firstNotNullOfOrNull(::imageSource)
@@ -348,7 +363,8 @@ class FilmMakinesi : MainAPI() {
             "data-src", "data-lazy-src", "data-lazy-image", "data-img",
             "data-image-src", "data-original", "data-original-src",
             "data-src-url", "data-image", "data-poster", "data-background",
-            "data-lazy", "data-srcset", "srcset", "src",
+            "data-lazy", "data-srcset", "data-lazy-srcset", "data-original-srcset",
+            "srcset", "src",
         )
 
         for (attribute in attributes) {
