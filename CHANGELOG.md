@@ -2,6 +2,15 @@
 
 ## 2026-11-28
 
+<!-- kayra-commit:6007993cc8a46e3b507a49ed12dcd1c7b68974b5 -->
+### Update print statement from 'Hello' to 'Goodbye'
+
+- Etkilenen alanlar: FilmMakinesi
+- Commit: [6007993](https://github.com/Kayracs3/Kayra/commit/6007993cc8a46e3b507a49ed12dcd1c7b68974b5)
+
+
+## 2026-11-28
+
 <!-- kayra-commit:c42b36bb0de7be453a7b77f06233f6596d6ff120 -->
 ### Update mainPage URLs for film categories
 
