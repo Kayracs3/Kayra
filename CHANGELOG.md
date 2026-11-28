@@ -2,6 +2,15 @@
 
 ## 2026-11-28
 
+<!-- kayra-commit:32c622e712f66e87410d31c34314075a92c42822 -->
+### Remove CloudflareKiller from FilmMakinesi
+
+- Etkilenen alanlar: FilmMakinesi
+- Commit: [32c622e](https://github.com/Kayracs3/Kayra/commit/32c622e712f66e87410d31c34314075a92c42822)
+
+
+## 2026-11-28
+
 <!-- kayra-commit:b96368d31ed15ab326c5d224d6933064ca989666 -->
 ### Improve FilmMakinesi poster card extraction
 
