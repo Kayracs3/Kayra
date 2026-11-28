@@ -373,10 +373,10 @@ class FilmMakinesi : MainAPI() {
         private const val MAX_ALTERNATE_PAGES = 3
 
         private val FILE_M3U8_REGEX = Regex(
-            """(?is)(?:["']file["']|\\bfile)\\s*:\\s*["'](https?://[^"'\\s<>]+?\\.m3u8[^"'\\s<>]*)["']"""
+            """(?is)(?:["']file["']|\bfile)\s*:\s*["'](https?://[^"'\s<>]+?\.m3u8[^"'\s<>]*)["']"""
         )
         private val DIRECT_M3U8_REGEX = Regex(
-            """(?i)https?://[^"'\\s<>\\\\]+?\\.m3u8(?:\\?[^"'\\s<>\\\\]*)?"""
+            """(?i)https?://[^"'\s<>\\]+?\.m3u8(?:\?[^"'\s<>\\]*)?"""
         )
 
         private val ROW_BASES = linkedMapOf(
