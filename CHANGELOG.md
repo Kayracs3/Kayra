@@ -2,6 +2,15 @@
 
 ## 2026-11-28
 
+<!-- kayra-commit:a22b717c9cd554d57a33716668c36c44e7405ea0 -->
+### Refactor mainPage to update film and series links
+
+- Etkilenen alanlar: FilmMakinesi
+- Commit: [a22b717](https://github.com/Kayracs3/Kayra/commit/a22b717c9cd554d57a33716668c36c44e7405ea0)
+
+
+## 2026-11-28
+
 <!-- kayra-commit:32c622e712f66e87410d31c34314075a92c42822 -->
 ### Remove CloudflareKiller from FilmMakinesi
 
