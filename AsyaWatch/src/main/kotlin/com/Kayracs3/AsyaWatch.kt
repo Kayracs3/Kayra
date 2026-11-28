@@ -714,15 +714,16 @@ class AsyaWatchProvider : MainAPI() {
 
         val shiftExpr = Regex("""\[\d+\]\s*(>>>|>>)\s*(\(\s*\d+\s*-\s*\w+\s*\)|\d+)""").find(body)
         val defaultShift = 32 - bits
-        val shiftsToTry = linkedSetOf(defaultShift)
+        val shiftsToTry = linkedSetOf<Int>()
         if (shiftExpr != null) {
             val shiftRaw = shiftExpr.groupValues[2]
             val shiftVal = if (shiftRaw.contains("-")) {
                 val literal = Regex("""(\d+)\s*-\s*\w+""").find(shiftRaw)?.groupValues?.get(1)?.toIntOrNull() ?: 32
-                (literal - bits).coerceIn(0, 32)
-            } else shiftRaw.toIntOrNull() ?: defaultShift
-            shiftsToTry.add(0, shiftVal)
+                (literal - bits).coerceIn(0, 31)
+            } else shiftRaw.toIntOrNull()?.coerceIn(0, 31) ?: defaultShift
+            shiftsToTry.add(shiftVal)
         }
+        shiftsToTry.add(defaultShift)
         log("gateNonce: shifts=$shiftsToTry salt=$salt nonceVar=$nonceVar firstArg=$firstArg")
 
         val callParts = hashCall.split('+').map { it.trim() }
