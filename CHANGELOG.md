@@ -2,6 +2,15 @@
 
 ## 2026-11-29
 
+<!-- kayra-commit:7eeca2ffe7d7df0a2ee2754d97196c2a6b610ab3 -->
+### KayraLive: bilinmeyen Xtream kategorilerini gösterme ve günlük bilgilerini gizle
+
+- Etkilenen alanlar: KayraLive
+- Commit: [7eeca2f](https://github.com/Kayracs3/Kayra/commit/7eeca2ffe7d7df0a2ee2754d97196c2a6b610ab3)
+
+
+## 2026-11-29
+
 <!-- kayra-commit:4145530b08ba4636c7c4325ff53725d43574d591 -->
 ### KayraLive: Xtream özel kategorilerini kategori kimliğiyle filtrele
 
