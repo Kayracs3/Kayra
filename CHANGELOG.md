@@ -2,6 +2,15 @@
 
 ## 2026-11-28
 
+<!-- kayra-commit:3094b589dd64a869b827070406792a30f3e95ed8 -->
+### Fix FilmMakinesi homepage listings and refresh stale category URLs
+
+- Etkilenen alanlar: FilmMakinesi
+- Commit: [3094b58](https://github.com/Kayracs3/Kayra/commit/3094b589dd64a869b827070406792a30f3e95ed8)
+
+
+## 2026-11-28
+
 <!-- kayra-commit:32e37086d78c4df6e3ef856857b79a15038228a9 -->
 ### Fix FilmMakinesi homepage listing parsing
 
