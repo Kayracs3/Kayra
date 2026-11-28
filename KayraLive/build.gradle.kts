@@ -1,4 +1,4 @@
-version = 11
+version = 12
 cloudstream {
     description = "Kullanıcının yetkili M3U/M3U8 listeleri için canlı TV sağlayıcısı"
     authors = listOf("Kayracs3")

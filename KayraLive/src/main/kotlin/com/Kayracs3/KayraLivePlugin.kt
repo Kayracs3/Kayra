@@ -30,7 +30,7 @@ class KayraLivePlugin : Plugin() {
             AlertDialog.Builder(settingsContext)
                 .setTitle("KayraLive – Kanal Listesi")
                 .setMessage(
-                    "Erişim ve yayın kullanım hakkına sahip olduğun HTTPS M3U/M3U8 adreslerini veya KSTV Xtream get.php adresini gir. Her satıra bir adres yaz (en fazla 10). " +
+                    "Erişim ve yayın kullanım hakkına sahip olduğun HTTPS M3U/M3U8 veya Xtream get.php adresini gir. Xtream hesap kontrolü, canlı kategori ve kanal listesi player_api.php üzerinden alınır. Her satıra bir adres yaz (en fazla 10). " +
                         "KSTV için HTTP desteği yalnızca kstv.us:8080/get.php ve bu sunucunun /live/ yayın yollarıyla sınırlıdır. " +
                         "Uyarı: HTTP bağlantısında abonelik bilgileri şifrelenmeden iletilir; bu adresi paylaşma ve mümkünse sağlayıcıdan HTTPS iste. " +
                         "18+ / yetişkin olarak etiketlenen kanallar otomatik olarak gizlenir."

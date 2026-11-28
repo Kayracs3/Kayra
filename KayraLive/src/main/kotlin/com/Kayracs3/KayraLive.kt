@@ -8,6 +8,10 @@ import com.lagradost.cloudstream3.utils.ExtractorLinkType
 import com.lagradost.cloudstream3.utils.Qualities
 import com.lagradost.cloudstream3.utils.newExtractorLink
 import java.net.URI
+import java.net.URLDecoder
+import java.net.URLEncoder
+import org.json.JSONArray
+import org.json.JSONObject
 import java.util.concurrent.CancellationException
 
 /**
@@ -34,6 +38,12 @@ class KayraLive(private val context: Context) : MainAPI() {
         val streamUrl: String,
         val group: String,
         val logo: String?
+    )
+
+    private data class XtreamCredentials(
+        val sourceUri: URI,
+        val username: String,
+        val password: String
     )
 
     @Volatile private var cachedChannels: List<Channel> = emptyList()
@@ -90,6 +100,69 @@ class KayraLive(private val context: Context) : MainAPI() {
             ATTRIBUTE.findAll(line).firstOrNull {
                 it.groupValues[1].equals(key, ignoreCase = true)
             }?.let { it.groupValues[2].ifBlank { it.groupValues[3] } }
+
+        private fun queryParameters(uri: URI): Map<String, String> =
+            uri.rawQuery.orEmpty()
+                .split('&')
+                .mapNotNull { part ->
+                    if (part.isBlank()) return@mapNotNull null
+                    val key = URLDecoder.decode(part.substringBefore('='), "UTF-8")
+                    val value = URLDecoder.decode(part.substringAfter('=', ""), "UTF-8")
+                    key.takeIf { it.isNotBlank() }?.let { it to value }
+                }
+                .toMap()
+
+        private fun encodeQueryValue(value: String): String =
+            URLEncoder.encode(value, "UTF-8")
+
+        private fun encodePathSegment(value: String): String =
+            URLEncoder.encode(value, "UTF-8").replace("+", "%20")
+
+        /**
+         * Extract login data from a standard Xtream get.php URL.
+         * Credentials remain in device preferences and are never written to logs or source files.
+         */
+        private fun extractXtreamCredentials(raw: String): XtreamCredentials? =
+            runCatching {
+                val value = raw.trim().replace("\\\\&", "&")
+                val uri = URI(value)
+                if (!uri.path.orEmpty().substringAfterLast('/').equals("get.php", true)) {
+                    return@runCatching null
+                }
+                if (uri.rawUserInfo.isNullOrBlank().not() || uri.rawFragment.isNullOrBlank().not()) {
+                    return@runCatching null
+                }
+                val params = queryParameters(uri)
+                val username = params.entries.firstOrNull { it.key.equals("username", true) }?.value
+                val password = params.entries.firstOrNull { it.key.equals("password", true) }?.value
+                if (username.isNullOrBlank() || password.isNullOrBlank()) return@runCatching null
+                XtreamCredentials(uri, username, password)
+            }.getOrNull()
+
+        private fun xtreamApiUrl(credentials: XtreamCredentials, action: String? = null): String {
+            val uri = credentials.sourceUri
+            val directory = uri.path.orEmpty().substringBeforeLast("/", "").trimEnd('/')
+            val apiPath = if (directory.isBlank()) "/player_api.php" else "$directory/player_api.php"
+            val query = buildString {
+                append("username=").append(encodeQueryValue(credentials.username))
+                append("&password=").append(encodeQueryValue(credentials.password))
+                if (!action.isNullOrBlank()) {
+                    append("&action=").append(encodeQueryValue(action))
+                }
+            }
+            return "${uri.scheme}://${uri.rawAuthority}$apiPath?$query"
+        }
+
+        private fun xtreamServerBase(credentials: XtreamCredentials): String {
+            val uri = credentials.sourceUri
+            val directory = uri.path.orEmpty().substringBeforeLast("/", "").trimEnd('/')
+            return "${uri.scheme}://${uri.rawAuthority}$directory"
+        }
+
+        private fun jsonText(json: JSONObject, key: String): String? {
+            if (!json.has(key) || json.isNull(key)) return null
+            return json.optString(key).trim().takeIf { it.isNotBlank() && it != "null" }
+        }
 
         private fun normalizeKstvTransport(raw: String): String {
             val value = raw.trim().replace("\\&", "&")
@@ -277,6 +350,134 @@ class KayraLive(private val context: Context) : MainAPI() {
 
     override val mainPage = mainPageOf("playlist" to "Yetkili Canlı TV Listesi")
 
+    private suspend fun requestXtreamArray(
+        credentials: XtreamCredentials,
+        action: String
+    ): JSONArray {
+        val response = app.get(
+            xtreamApiUrl(credentials, action),
+            headers = mapOf(
+                "User-Agent" to USER_AGENT,
+                "Accept" to "application/json, text/plain, */*"
+            ),
+            timeout = 20
+        )
+
+        println("KayraLive: Xtream action=$action HTTP ${response.code}")
+        if (!response.isSuccessful) {
+            throw ErrorLoadingException("Xtream $action HTTP ${response.code}")
+        }
+
+        val body = response.text
+        if (body.length > MAX_PLAYLIST_CHARS) {
+            throw ErrorLoadingException("Xtream $action yanıtı çok büyük")
+        }
+
+        return runCatching { JSONArray(body.trimStart().removePrefix("\uFEFF")) }
+            .getOrElse {
+                throw ErrorLoadingException("Xtream $action JSON yanıtı geçersiz")
+            }
+    }
+
+    /**
+     * Uses the official Xtream-compatible Player API for account status,
+     * category names and live channel metadata. M3U remains a fallback.
+     */
+    private suspend fun loadXtreamChannels(credentials: XtreamCredentials): List<Channel> {
+        val authResponse = app.get(
+            xtreamApiUrl(credentials),
+            headers = mapOf(
+                "User-Agent" to USER_AGENT,
+                "Accept" to "application/json, text/plain, */*"
+            ),
+            timeout = 20
+        )
+        println("KayraLive: Xtream account check HTTP ${authResponse.code}")
+        if (!authResponse.isSuccessful) {
+            throw ErrorLoadingException("Xtream player_api.php HTTP ${authResponse.code}")
+        }
+
+        val authJson = runCatching { JSONObject(authResponse.text) }.getOrElse {
+            throw ErrorLoadingException("Xtream hesap yanıtı geçerli JSON değil")
+        }
+        val userInfo = authJson.optJSONObject("user_info")
+        if (userInfo != null) {
+            val authValue = userInfo.optInt("auth", -1)
+            if (authValue == 0) {
+                throw ErrorLoadingException("Xtream hesabı doğrulanmadı")
+            }
+
+            val status = jsonText(userInfo, "status")
+            if (status != null && status.lowercase() in setOf("expired", "disabled", "banned", "inactive")) {
+                throw ErrorLoadingException("Xtream hesap durumu: $status")
+            }
+        }
+
+        val categoryNames = runCatching {
+            val categories = requestXtreamArray(credentials, "get_live_categories")
+            buildMap {
+                for (index in 0 until categories.length()) {
+                    val item = categories.optJSONObject(index) ?: continue
+                    val id = jsonText(item, "category_id") ?: continue
+                    val title = jsonText(item, "category_name") ?: continue
+                    if (!isRestricted(title, title, title)) put(id, title)
+                }
+            }
+        }.onFailure {
+            println("KayraLive: Xtream kategori listesi alınamadı: ${it::class.simpleName}")
+        }.getOrDefault(emptyMap())
+
+        val streams = requestXtreamArray(credentials, "get_live_streams")
+        val serverBase = xtreamServerBase(credentials)
+        val usernamePath = encodePathSegment(credentials.username)
+        val passwordPath = encodePathSegment(credentials.password)
+        val result = linkedMapOf<String, Channel>()
+
+        for (index in 0 until streams.length()) {
+            val item = streams.optJSONObject(index) ?: continue
+            val name = jsonText(item, "name") ?: continue
+            val streamId = jsonText(item, "stream_id") ?: continue
+            if (!streamId.matches(Regex("[A-Za-z0-9_-]{1,32}"))) continue
+
+            val categoryId = jsonText(item, "category_id").orEmpty()
+            val group = categoryNames[categoryId]
+                ?: jsonText(item, "category_name")
+                ?: "Diğer"
+
+            // Keep the existing adult-labelled channel/category exclusion.
+            if (isRestricted(name, group, name)) continue
+
+            val extension = jsonText(item, "container_extension")
+                ?.lowercase()
+                ?.takeIf { it == "ts" || it == "m3u8" }
+                ?: "ts"
+
+            val generatedUrl =
+                "$serverBase/live/$usernamePath/$passwordPath/${encodePathSegment(streamId)}.$extension"
+
+            val directSource = jsonText(item, "direct_source")
+            val directUrl = directSource?.let { source ->
+                when {
+                    source.startsWith("/", ignoreCase = false) ->
+                        safeStreamUrl("$serverBase$source")
+                    else -> safeStreamUrl(source)
+                }
+            }
+
+            val streamUrl = directUrl ?: safeStreamUrl(generatedUrl) ?: continue
+            val logo = jsonText(item, "stream_icon")?.let { safeHttpsUrl(it) }
+            val channel = Channel(name, streamUrl, group, logo)
+            result.putIfAbsent(channelKey(channel), channel)
+        }
+
+        val channels = result.values.sortedWith(
+            compareBy<Channel> { it.group.lowercase() }
+                .thenBy { it.name.lowercase() }
+        )
+        println("KayraLive: Xtream Player API ${channels.size} canlı kanal döndürdü.")
+        return channels
+    }
+
     private suspend fun channels(): List<Channel> {
         val now = System.currentTimeMillis()
         if (cachedChannels.isNotEmpty() && now - cacheTimestamp < CACHE_TTL_MS) {
@@ -291,7 +492,7 @@ class KayraLive(private val context: Context) : MainAPI() {
 
         if (playlistUrls.isEmpty()) {
             throw ErrorLoadingException(
-                "En az bir HTTPS M3U/M3U8 liste adresi eklemelisin."
+                "En az bir HTTPS M3U/M3U8 veya desteklenen Xtream get.php adresi eklemelisin."
             )
         }
 
@@ -303,44 +504,67 @@ class KayraLive(private val context: Context) : MainAPI() {
 
         for ((index, playlistUrl) in playlistUrls.withIndex()) {
             val sourceChannels = try {
-                println("KayraLive: M3U isteği başlıyor: ${safePlaylistLogTarget(playlistUrl)}")
-                val response = app.get(
-                    playlistUrl,
-                    headers = mapOf(
-                        "User-Agent" to USER_AGENT,
-                        "Accept" to "application/vnd.apple.mpegurl, audio/x-mpegurl, text/plain, */*"
-                    ),
-                    timeout = 20
-                )
-
-                println(
-                    "KayraLive: M3U yanıtı HTTP ${response.code}, " +
-                        "contentType=${response.headers["Content-Type"].orEmpty()}, " +
-                        "url=${safePlaylistLogTarget(response.url)}"
-                )
-                if (!response.isSuccessful) {
-                    throw ErrorLoadingException("HTTP ${response.code}")
+                val xtreamCredentials = extractXtreamCredentials(playlistUrl)
+                val apiChannels = if (xtreamCredentials != null) {
+                    try {
+                        println("KayraLive: Xtream Player API isteği başlıyor: ${safePlaylistLogTarget(playlistUrl)}")
+                        loadXtreamChannels(xtreamCredentials)
+                    } catch (e: CancellationException) {
+                        throw e
+                    } catch (e: Exception) {
+                        println(
+                            "KayraLive: Xtream Player API başarısız: " +
+                                "${e::class.simpleName}: ${e.message.orEmpty().take(180)}"
+                        )
+                        sourceErrors += "Liste ${index + 1} Xtream API: ${e::class.simpleName ?: "hata"}"
+                        emptyList()
+                    }
+                } else {
+                    emptyList()
                 }
 
-                val body = response.text
-                if (body.length > MAX_PLAYLIST_CHARS) {
-                    throw ErrorLoadingException("M3U dosyası 5 MB sınırını aşıyor")
-                }
-                val playlistBody = body.removePrefix("\uFEFF")
-                if (!playlistBody.trimStart().startsWith("#EXTM3U")) {
-                    throw ErrorLoadingException("Yanıt geçerli bir M3U listesi değil")
-                }
+                if (apiChannels.isNotEmpty()) {
+                    apiChannels
+                } else {
+                    println("KayraLive: M3U isteği başlıyor: ${safePlaylistLogTarget(playlistUrl)}")
+                    val response = app.get(
+                        playlistUrl,
+                        headers = mapOf(
+                            "User-Agent" to USER_AGENT,
+                            "Accept" to "application/vnd.apple.mpegurl, audio/x-mpegurl, text/plain, */*"
+                        ),
+                        timeout = 20
+                    )
 
-                val parsedChannels = parsePlaylist(playlistBody)
-                println("KayraLive: M3U ayrıştırıldı; ${parsedChannels.size} kanal bulundu.")
-                parsedChannels
+                    println(
+                        "KayraLive: M3U yanıtı HTTP ${response.code}, " +
+                            "contentType=${response.headers["Content-Type"].orEmpty()}, " +
+                            "url=${safePlaylistLogTarget(response.url)}"
+                    )
+                    if (!response.isSuccessful) {
+                        throw ErrorLoadingException("M3U HTTP ${response.code}")
+                    }
+
+                    val body = response.text
+                    if (body.length > MAX_PLAYLIST_CHARS) {
+                        throw ErrorLoadingException("M3U dosyası 5 MB sınırını aşıyor")
+                    }
+                    val playlistBody = body.removePrefix("\uFEFF")
+                    if (!playlistBody.trimStart().startsWith("#EXTM3U")) {
+                        throw ErrorLoadingException("Yanıt geçerli bir M3U listesi değil")
+                    }
+
+                    val parsedChannels = parsePlaylist(playlistBody)
+                    println("KayraLive: M3U ayrıştırıldı; ${parsedChannels.size} kanal bulundu.")
+                    parsedChannels
+                }
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
                 val safeMessage = e.message.orEmpty()
                     .replace(Regex("(?i)(username|password)=([^&\\s]+)"), "$1=[redacted]")
                 println(
-                    "KayraLive: M3U isteği başarısız: " +
+                    "KayraLive: Liste yükleme başarısız: " +
                         "${e::class.simpleName}: ${safeMessage.take(240)}"
                 )
                 sourceErrors += "Liste ${index + 1}: ${e::class.simpleName ?: "hata"}"
