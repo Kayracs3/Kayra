@@ -2,6 +2,15 @@
 
 ## 2026-11-29
 
+<!-- kayra-commit:71d518b97808103f35c145b52fb3eeabaaffc7b5 -->
+### KayraLive: Xtream hata günlüklerinde kimlik bilgilerini gizle
+
+- Etkilenen alanlar: KayraLive
+- Commit: [71d518b](https://github.com/Kayracs3/Kayra/commit/71d518b97808103f35c145b52fb3eeabaaffc7b5)
+
+
+## 2026-11-29
+
 <!-- kayra-commit:7eeca2ffe7d7df0a2ee2754d97196c2a6b610ab3 -->
 ### KayraLive: bilinmeyen Xtream kategorilerini gösterme ve günlük bilgilerini gizle
 
