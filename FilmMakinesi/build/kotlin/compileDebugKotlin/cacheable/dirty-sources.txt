@@ -1,0 +1,2 @@
+/home/runner/work/Kayra/Kayra/FilmMakinesi/src/main/kotlin/com/Kayracs3/FilmMakinesi.kt
+/home/runner/work/Kayra/Kayra/FilmMakinesi/src/main/kotlin/com/Kayracs3/FilmMakinesiPlugin.kt
