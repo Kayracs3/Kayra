@@ -2,6 +2,15 @@
 
 ## 2026-11-28
 
+<!-- kayra-commit:256988737503e32ea7c7d3e31f6a3b384f3d6023 -->
+### Refactor poster image handling and filtering logic
+
+- Etkilenen alanlar: FilmMakinesi
+- Commit: [2569887](https://github.com/Kayracs3/Kayra/commit/256988737503e32ea7c7d3e31f6a3b384f3d6023)
+
+
+## 2026-11-28
+
 <!-- kayra-commit:c1855ed607075533a2f48b6414996d0180de6f22 -->
 ### Find FilmMakinesi poster cards with lazy background images
 
