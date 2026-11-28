@@ -2,6 +2,15 @@
 
 ## 2026-11-29
 
+<!-- kayra-commit:6e64ef2a347647f3bc0a9fcb19cdd1fd6528f53a -->
+### Correct FilmMakinesi subtitle URL matching
+
+- Etkilenen alanlar: FilmMakinesi
+- Commit: [6e64ef2](https://github.com/Kayracs3/Kayra/commit/6e64ef2a347647f3bc0a9fcb19cdd1fd6528f53a)
+
+
+## 2026-11-29
+
 <!-- kayra-commit:789b425ae6802ab08310d29b7743365dd610ed50 -->
 ### Fix FilmMakinesi player subtitle extraction
 
