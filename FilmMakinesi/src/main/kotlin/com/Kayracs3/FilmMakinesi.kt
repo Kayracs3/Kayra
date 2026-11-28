@@ -5,7 +5,6 @@ import android.util.Log
 import com.lagradost.cloudstream3.*
 import com.lagradost.cloudstream3.LoadResponse.Companion.addActors
 import com.lagradost.cloudstream3.LoadResponse.Companion.addTrailer
-import com.lagradost.cloudstream3.network.CloudflareKiller
 import com.lagradost.cloudstream3.utils.ExtractorApi
 import com.lagradost.cloudstream3.utils.ExtractorLink
 import com.lagradost.cloudstream3.utils.ExtractorLinkType
@@ -38,8 +37,6 @@ class FilmMakinesi : MainAPI() {
     )
 
     // Cloudflare korumasını aşmak için her app.get çağrısında kullanılacak.
-    private val cfInterceptor by lazy { CloudflareKiller() }
-
     // Gerçekçi, tam browser header seti. Sahte Chrome/150 yerine Chrome/131
     // ve modern Sec-Fetch-* / Sec-CH-UA-* header'ları eklendi.
     private val requestHeaders = mapOf(
@@ -95,7 +92,7 @@ class FilmMakinesi : MainAPI() {
     )
 
     // Cloudflare interceptor'lı merkezi app.get sarmalayıcı.
-    private suspend fun cfGet(
+    private suspend fun siteGet(
         url: String,
         headers: Map<String, String> = requestHeaders,
         referer: String? = "$mainUrl/",
@@ -105,7 +102,6 @@ class FilmMakinesi : MainAPI() {
         headers = headers,
         referer = referer,
         allowRedirects = allowRedirects,
-        interceptor = cfInterceptor,
     )
 
     override suspend fun getMainPage(
@@ -116,7 +112,7 @@ class FilmMakinesi : MainAPI() {
         val url = pageUrl(baseUrl, page)
 
         val response = runCatching {
-            cfGet(url)
+            siteGet(url)
         }.getOrElse {
             Log.e("FILMMAKINESI", "Liste açılamadı: $url", it)
             return newHomePageResponse(request.name, emptyList(), false)
@@ -134,14 +130,14 @@ class FilmMakinesi : MainAPI() {
             val homeDocument = if (url.trimEnd('/') == mainUrl.trimEnd('/')) {
                 document
             } else {
-                runCatching { cfGet("$mainUrl/").document }.getOrNull()
+                runCatching { siteGet("$mainUrl/").document }.getOrNull()
             }
 
             val currentUrl = homeDocument?.let { resolveCurrentMainPageUrl(it, baseUrl) }
 
             if (currentUrl != null && currentUrl != url) {
                 val currentResponse = runCatching {
-                    cfGet(pageUrl(currentUrl, page))
+                    siteGet(pageUrl(currentUrl, page))
                 }.getOrNull()
 
                 if (currentResponse != null) {
@@ -164,7 +160,7 @@ class FilmMakinesi : MainAPI() {
 
             for (fallbackUrl in fallbackUrls) {
                 val fallbackDocument = runCatching {
-                    cfGet(fallbackUrl).document
+                    siteGet(fallbackUrl).document
                 }.getOrNull() ?: continue
                 fallbackResults.addAll(parseListPage(fallbackDocument))
             }
@@ -454,7 +450,7 @@ class FilmMakinesi : MainAPI() {
 
         for (url in urls) {
             val results = runCatching {
-                cfGet(url).document
+                siteGet(url).document
             }.getOrNull()
                 ?.let(::parseListPage)
                 .orEmpty()
@@ -470,7 +466,7 @@ class FilmMakinesi : MainAPI() {
     override suspend fun load(url: String): LoadResponse? {
         val normalized = fixUrl(url)
         val document = runCatching {
-            cfGet(normalized).document
+            siteGet(normalized).document
         }.getOrNull() ?: return null
 
         val pageText = document.text().replace(Regex("\\s+"), " ").trim()
@@ -679,7 +675,7 @@ class FilmMakinesi : MainAPI() {
     ): Boolean {
         Log.d("FILMMAKINESI", "loadLinks -> $data")
 
-        val response = runCatching { cfGet(data) }.getOrNull() ?: return false
+        val response = runCatching { siteGet(data) }.getOrNull() ?: return false
         val document = response.document
         val html = normalizeText(response.text)
 
@@ -880,8 +876,7 @@ class FilmMakinesi : MainAPI() {
                         "Referer" to data,
                         "Accept-Language" to "tr-TR,tr;q=0.9,en;q=0.8",
                     ),
-                    interceptor = cfInterceptor,
-                )
+                            )
             }.getOrNull() ?: continue
 
             val playerDocument = playerResponse.document
