@@ -2,6 +2,15 @@
 
 ## 2026-11-28
 
+<!-- kayra-commit:b18d924f26a98132ed2a8152975739e24b89ce4e -->
+### Fix AsyaWatch Sequence isNotEmpty compilation error
+
+- Etkilenen alanlar: AsyaWatch
+- Commit: [b18d924](https://github.com/Kayracs3/Kayra/commit/b18d924f26a98132ed2a8152975739e24b89ce4e)
+
+
+## 2026-11-28
+
 <!-- kayra-commit:c5cfeaf6e3a5e11124450e9a78ebfecafc2e3b30 -->
 ### Bump version from 41 to 42
 
