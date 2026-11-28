@@ -17,11 +17,13 @@ import com.lagradost.cloudstream3.fixUrlNull
 import com.lagradost.cloudstream3.newHomePageResponse
 import com.lagradost.cloudstream3.newMovieLoadResponse
 import com.lagradost.cloudstream3.newMovieSearchResponse
+import com.lagradost.cloudstream3.newSubtitleFile
 import com.lagradost.cloudstream3.utils.ExtractorLink
 import com.lagradost.cloudstream3.utils.ExtractorLinkType
 import com.lagradost.cloudstream3.utils.Qualities
 import com.lagradost.cloudstream3.utils.loadExtractor
 import com.lagradost.cloudstream3.utils.newExtractorLink
+import org.jsoup.Jsoup
 import org.jsoup.nodes.Document
 import org.jsoup.nodes.Element
 import java.net.URLEncoder
@@ -234,7 +236,7 @@ class FilmMakinesi : MainAPI() {
             if (isLooseJwPlayerHost(embed)) {
                 Log.d("FILMMAKINESI", "Özel HLS ayrıştırması deneniyor: ${playerHost(embed)}")
                 val directFound = runCatching {
-                    extractInlineM3u8FromPlayer(embed, pageUrl, callback)
+                    extractInlineM3u8FromPlayer(embed, pageUrl, subtitleCallback, callback)
                 }.onFailure {
                     Log.w("FILMMAKINESI", "Özel HLS ayrıştırma hatası: ${it.message}")
                 }.getOrDefault(false)
@@ -273,6 +275,7 @@ class FilmMakinesi : MainAPI() {
     private suspend fun extractInlineM3u8FromPlayer(
         embedUrl: String,
         pageUrl: String,
+        subtitleCallback: (SubtitleFile) -> Unit,
         callback: (ExtractorLink) -> Unit,
     ): Boolean {
         val response = runCatching {
@@ -294,6 +297,8 @@ class FilmMakinesi : MainAPI() {
             .replace("\\u003A", ":", ignoreCase = true)
             .replace("\\u0026", "&", ignoreCase = true)
             .replace("&amp;", "&", ignoreCase = true)
+
+        extractPlayerSubtitles(html, embedUrl, subtitleCallback)
 
         val candidates = LinkedHashSet<String>()
         FILE_M3U8_REGEX.findAll(html).forEach { match ->
@@ -338,6 +343,129 @@ class FilmMakinesi : MainAPI() {
         return true
     }
 
+
+    /**
+     * Vidmoly/Vmbox sayfasındaki HTML track, JWPlayer tracks ve doğrudan altyazı
+     * URL'lerini toplar. Özel HLS ayrıştırmasında loadExtractor kullanılmadığı
+     * için bu altyazıların ayrıca subtitleCallback'e aktarılması gerekir.
+     */
+    private fun extractPlayerSubtitles(
+        html: String,
+        playerUrl: String,
+        subtitleCallback: (SubtitleFile) -> Unit,
+    ) {
+        val emitted = linkedSetOf<String>()
+
+        fun emit(rawUrl: String, rawLabel: String? = null) {
+            val cleaned = rawUrl
+                .replace("\\/", "/")
+                .replace("\\u002F", "/", ignoreCase = true)
+                .replace("&amp;", "&", ignoreCase = true)
+                .trim()
+                .trimEnd(';', ',', ')', ']', '}')
+
+            if (!SUBTITLE_EXTENSION_REGEX.containsMatchIn(cleaned)) return
+
+            val absolute = runCatching {
+                val uri = java.net.URI(cleaned)
+                if (uri.isAbsolute) uri.toString()
+                else java.net.URI(playerUrl).resolve(uri).toString()
+            }.getOrNull() ?: return
+
+            if (!absolute.startsWith("http://", true) &&
+                !absolute.startsWith("https://", true)
+            ) return
+            if (!emitted.add(absolute.lowercase())) return
+
+            val label = rawLabel?.trim()?.takeIf { it.isNotBlank() } ?: when {
+                Regex("(?i)(^|[/_.-])(tr|tur|turkish)([/_.?-]|$)").containsMatchIn(absolute) -> "Türkçe"
+                Regex("(?i)(^|[/_.-])(en|eng|english)([/_.?-]|$)").containsMatchIn(absolute) -> "English"
+                else -> "Altyazı"
+            }
+
+            runCatching {
+                subtitleCallback(
+                    newSubtitleFile(label, absolute) {
+                        headers = requestHeaders + mapOf("Referer" to playerUrl)
+                    }
+                )
+                Log.d("FILMMAKINESI", "Altyazı bulundu: $label (${playerHost(playerUrl)})")
+            }.onFailure {
+                Log.w("FILMMAKINESI", "Altyazı eklenemedi: ${it.message}")
+            }
+        }
+
+        val normalizedHtml = html
+            .replace("\\/", "/")
+            .replace("\\u002F", "/", ignoreCase = true)
+            .replace("\\u003A", ":", ignoreCase = true)
+            .replace("&amp;", "&", ignoreCase = true)
+
+        // HTML5 video track elemanları.
+        val document = Jsoup.parse(normalizedHtml, playerUrl)
+        for (track in document.select("track")) {
+            val kind = track.attr("kind")
+            if (kind.equals("chapters", true) || kind.equals("thumbnails", true)) continue
+
+            val source = sequenceOf(
+                track.attr("src"),
+                track.attr("data-src"),
+                track.attr("data-url"),
+            ).firstOrNull { it.isNotBlank() } ?: continue
+
+            val label = sequenceOf(
+                track.attr("label"),
+                track.attr("srclang"),
+                track.attr("language"),
+            ).firstOrNull { it.isNotBlank() }
+
+            emit(source, label)
+        }
+
+        // JWPlayer: tracks: [{file: "...vtt", label: "Türkçe", kind: "captions"}]
+        val trackArrays = Regex(
+            """(?is)["']?(?:tracks|subtitles?|captions?)["']?\s*:\s*\[([^\]]*)\]"""
+        )
+        val objects = Regex("""\{([^{}]*)\}""")
+        val fileField = Regex(
+            """(?is)["']?(?:file|src|url)["']?\s*:\s*["']([^"']+)["']"""
+        )
+        val labelField = Regex(
+            """(?is)["']?(?:label|srclang|language)["']?\s*:\s*["']([^"']+)["']"""
+        )
+        val kindField = Regex(
+            """(?is)["']?kind["']?\s*:\s*["']([^"']+)["']"""
+        )
+
+        for (array in trackArrays.findAll(normalizedHtml)) {
+            for (item in objects.findAll(array.groupValues[1])) {
+                val block = item.groupValues[1]
+                val kind = kindField.find(block)?.groupValues?.get(1).orEmpty()
+                if (kind.equals("chapters", true) || kind.equals("thumbnails", true)) continue
+
+                val source = fileField.find(block)?.groupValues?.get(1) ?: continue
+                val label = labelField.find(block)?.groupValues?.get(1)
+                emit(source, label)
+            }
+        }
+
+        // Player config'inde track dizisi dışında tanımlanan subtitle URL'leri.
+        val subtitleFields = Regex(
+            """(?is)["']?(?:subtitle|subtitleUrl|subtitle_url|caption|captionUrl)["']?\s*[:=]\s*["']([^"']+)["']"""
+        )
+        for (match in subtitleFields.findAll(normalizedHtml)) {
+            emit(match.groupValues[1])
+        }
+
+        // JS içine doğrudan gömülmüş VTT/SRT/ASS adresleri (mutlak veya göreli).
+        val directUrls = Regex(
+            """(?i)(?:(?:https?:)?//|/)[^"'<>\\s]+?\.(?:vtt|srt|ass|ssa|ttml|dfxp|webvtt)(?:\?[^"'<>\\s]*)?"""
+        )
+        for (match in directUrls.findAll(normalizedHtml)) {
+            emit(match.value)
+        }
+    }
+
     private fun isLooseJwPlayerHost(url: String): Boolean {
         val host = playerHost(url).lowercase()
         return host.contains("vidmoly") ||
@@ -371,6 +499,7 @@ class FilmMakinesi : MainAPI() {
     companion object {
         private const val CARD_SELECTOR = ".posters-4-col a.poster"
         private const val MAX_ALTERNATE_PAGES = 3
+        private val SUBTITLE_EXTENSION_REGEX = Regex("""(?i)\.(?:vtt|srt|ass|ssa|ttml|dfxp|webvtt)(?:[?#].*)?$""")
 
         private val FILE_M3U8_REGEX = Regex(
             """(?is)(?:["']file["']|\bfile)\s*:\s*["'](https?://[^"'\s<>]+?\.m3u8[^"'\s<>]*)["']"""
