@@ -2,6 +2,15 @@
 
 ## 2026-11-29
 
+<!-- kayra-commit:9e6f3e008d108709b9064eed25208e97a9ff2f45 -->
+### KayraLive: remove bundled channels and retain uncategorized Xtream streams
+
+- Etkilenen alanlar: KayraLive
+- Commit: [9e6f3e0](https://github.com/Kayracs3/Kayra/commit/9e6f3e008d108709b9064eed25208e97a9ff2f45)
+
+
+## 2026-11-29
+
 <!-- kayra-commit:98197d70c6ce43c86d35f15a9c8af86cf894b8f5 -->
 ### KayraLive: Xtream kategori isteğinde iptali koru
 
