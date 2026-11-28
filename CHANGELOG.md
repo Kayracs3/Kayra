@@ -2,6 +2,15 @@
 
 ## 2026-11-29
 
+<!-- kayra-commit:ea8949762c4ca265f3a30be5f1d6d1459669f06c -->
+### KayraLive: KSTV URL kodlamasını düzelt
+
+- Etkilenen alanlar: KayraLive
+- Commit: [ea89497](https://github.com/Kayracs3/Kayra/commit/ea8949762c4ca265f3a30be5f1d6d1459669f06c)
+
+
+## 2026-11-29
+
 <!-- kayra-commit:b29cb670c0099342981b68cd4935e2537587a543 -->
 ### KayraLive: KSTV HTTP bağlantısını düzelt ve tanılama ekle
 
