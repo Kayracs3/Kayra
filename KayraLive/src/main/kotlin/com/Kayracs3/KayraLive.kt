@@ -91,8 +91,23 @@ class KayraLive(private val context: Context) : MainAPI() {
                 it.groupValues[1].equals(key, ignoreCase = true)
             }?.let { it.groupValues[2].ifBlank { it.groupValues[3] } }
 
+        private fun normalizeKstvTransport(raw: String): String {
+            val value = raw.trim().replace("\\\\&", "&")
+            return runCatching {
+                val uri = URI(value)
+                if (uri.host.equals("kstv.us", ignoreCase = true) &&
+                    uri.port == 8080 &&
+                    uri.scheme.equals("https", ignoreCase = true)
+                ) {
+                    value.replaceFirst(Regex("^https://", RegexOption.IGNORE_CASE), "http://")
+                } else {
+                    value
+                }
+            }.getOrDefault(value)
+        }
+
         private fun safeHttpsUrl(raw: String): String? {
-            val value = raw.trim()
+            val value = normalizeKstvTransport(raw)
             if (value.isBlank()) return null
             return runCatching {
                 val uri = URI(value)
@@ -109,7 +124,7 @@ class KayraLive(private val context: Context) : MainAPI() {
          * All other user-configured playlist URLs must remain HTTPS.
          */
         private fun safePlaylistUrl(raw: String): String? {
-            val value = raw.trim().replace("\\&", "&")
+            val value = normalizeKstvTransport(raw)
             if (value.isBlank()) return null
             safeHttpsUrl(value)?.let { return it }
 
@@ -140,18 +155,26 @@ class KayraLive(private val context: Context) : MainAPI() {
             }.getOrNull()
         }
 
-        // HTTP playback is allowed only for the same KSTV host and Xtream live path.
-        // The existing legacy-IP exception is preserved without broadening HTTP access.
+        /**
+         * KSTV may emit Xtream paths as /live/user/pass/id.ts or /user/pass/id.
+         * Accept only stream-shaped paths on the exact kstv.us:8080 host.
+         */
         private fun safeStreamUrl(raw: String): String? {
-            val value = raw.trim().replace("\\&", "&")
+            val value = normalizeKstvTransport(raw)
             safeHttpsUrl(value)?.let { return it }
             return runCatching {
                 val uri = URI(value)
+                val pathSegments = uri.path.orEmpty().split('/').filter { it.isNotBlank() }
+                val isStreamPath = uri.path.startsWith("/live/", ignoreCase = true) ||
+                    (pathSegments.size >= 3 &&
+                        !uri.path.equals("/get.php", ignoreCase = true) &&
+                        !uri.path.equals("/player_api.php", ignoreCase = true) &&
+                        !uri.path.equals("/xmltv.php", ignoreCase = true))
                 val isKstvHttp =
                     uri.scheme.equals("http", ignoreCase = true) &&
                         uri.host.equals("kstv.us", ignoreCase = true) &&
                         uri.port == 8080 &&
-                        uri.path.startsWith("/live/", ignoreCase = true) &&
+                        isStreamPath &&
                         uri.rawFragment.isNullOrBlank() &&
                         uri.rawUserInfo.isNullOrBlank()
 
@@ -172,6 +195,13 @@ class KayraLive(private val context: Context) : MainAPI() {
                     else -> null
                 }
             }.getOrNull()
+        }
+
+        private fun safePlaylistLogTarget(raw: String): String {
+            return runCatching {
+                val uri = URI(raw)
+                "${uri.scheme}://${uri.host}:${uri.port}${uri.path}?query=[redacted]"
+            }.getOrDefault("playlist-url=[redacted]")
         }
 
         private fun channelKey(channel: Channel): String =
@@ -273,6 +303,7 @@ class KayraLive(private val context: Context) : MainAPI() {
 
         for ((index, playlistUrl) in playlistUrls.withIndex()) {
             val sourceChannels = try {
+                println("KayraLive: M3U isteği başlıyor: ${safePlaylistLogTarget(playlistUrl)}")
                 val response = app.get(
                     playlistUrl,
                     headers = mapOf(
@@ -282,6 +313,11 @@ class KayraLive(private val context: Context) : MainAPI() {
                     timeout = 20
                 )
 
+                println(
+                    "KayraLive: M3U yanıtı HTTP ${response.code}, " +
+                        "contentType=${response.headers["Content-Type"].orEmpty()}, " +
+                        "url=${safePlaylistLogTarget(response.url)}"
+                )
                 if (!response.isSuccessful) {
                     throw ErrorLoadingException("HTTP ${response.code}")
                 }
@@ -295,11 +331,19 @@ class KayraLive(private val context: Context) : MainAPI() {
                     throw ErrorLoadingException("Yanıt geçerli bir M3U listesi değil")
                 }
 
-                parsePlaylist(playlistBody)
+                val parsedChannels = parsePlaylist(playlistBody)
+                println("KayraLive: M3U ayrıştırıldı; ${parsedChannels.size} kanal bulundu.")
+                parsedChannels
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
-                sourceErrors += "Liste ${index + 1}: ${e.message ?: "yüklenemedi"}"
+                val safeMessage = e.message.orEmpty()
+                    .replace(Regex("(?i)(username|password)=([^&\\s]+)"), "$1=[redacted]")
+                println(
+                    "KayraLive: M3U isteği başarısız: " +
+                        "${e::class.simpleName}: ${safeMessage.take(240)}"
+                )
+                sourceErrors += "Liste ${index + 1}: ${e::class.simpleName ?: "hata"}"
                 emptyList()
             }
 
