@@ -119,6 +119,31 @@ class FilmMakinesi : MainAPI() {
 
         var results = parseListPage(document)
 
+        // Ana sayfa şablonu değişmiş veya boş dönmüşse güncel keşfet listesini dene.
+        if (
+            results.isEmpty() &&
+            page == 1 &&
+            baseUrl.trimEnd('/') == mainUrl.trimEnd('/')
+        ) {
+            val fallbackResults = runCatching {
+                app.get(
+                    "$mainUrl/kesfet/",
+                    headers = requestHeaders,
+                ).document
+            }
+                .getOrNull()
+                ?.let(::parseListPage)
+                .orEmpty()
+
+            if (fallbackResults.isNotEmpty()) {
+                results = fallbackResults
+                Log.d(
+                    "FILMMAKINESI",
+                    "Ana sayfa boş döndü; Keşfet yedeği kullanıldı: ${results.size} sonuç",
+                )
+            }
+        }
+
         if (
             results.isEmpty() &&
             page > 1
@@ -199,6 +224,39 @@ class FilmMakinesi : MainAPI() {
         return null
     }
 
+    private fun contentHref(
+        anchor: Element,
+    ): String? {
+        val attributes = listOf(
+            "href",
+            "data-href",
+            "data-url",
+            "data-link",
+            "data-permalink",
+            "data-original-url",
+        )
+
+        var current: Element? = anchor
+
+        repeat(4) {
+            val element = current ?: return@repeat
+
+            for (attribute in attributes) {
+                val raw = element.attr(attribute).trim()
+                if (raw.isBlank()) continue
+
+                val resolved = fixUrlNull(raw) ?: continue
+                if (isContentDetailUrl(resolved)) {
+                    return resolved
+                }
+            }
+
+            current = element.parent()
+        }
+
+        return null
+    }
+
     private fun parseListPage(
         document: Document,
     ): List<SearchResponse> {
@@ -206,19 +264,8 @@ class FilmMakinesi : MainAPI() {
             .select("a[href]")
             .mapNotNull { anchor ->
 
-                val href = fixUrlNull(
-                    firstNonBlank(
-                        anchor.attr("href"),
-                        anchor.attr("data-href"),
-                        anchor.attr("data-url"),
-                    )
-                ) ?: return@mapNotNull null
-
-                if (
-                    !isContentDetailUrl(href)
-                ) {
-                    return@mapNotNull null
-                }
+                val href = contentHref(anchor)
+                    ?: return@mapNotNull null
 
                 val card = findCard(anchor)
                 val image = findPosterImage(
