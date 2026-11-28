@@ -2,6 +2,15 @@
 
 ## 2026-11-29
 
+<!-- kayra-commit:2d2a4db899c8c09064c24cd5951bb13b6dc84120 -->
+### KayraLive: remove channel content filtering
+
+- Etkilenen alanlar: KayraLive
+- Commit: [2d2a4db](https://github.com/Kayracs3/Kayra/commit/2d2a4db899c8c09064c24cd5951bb13b6dc84120)
+
+
+## 2026-11-29
+
 <!-- kayra-commit:c5c177f3d416523a5f19001aedd79ed536ffa6c0 -->
 ### KayraLive: log Xtream channel omissions
 
