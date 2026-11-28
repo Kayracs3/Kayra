@@ -10,6 +10,15 @@ import java.net.URI
 import java.security.MessageDigest
 import java.net.URLEncoder
 
+/**
+ * AsyaWatch sağlayıcısı - DÜZELTİLMİŞ SÜRÜM
+ * [FIX] hashCall prefix kesme (outer call parantezleri)
+ * [FIX] BE + LE word extraction
+ * [FIX] Birden fazla shift kombinasyonu
+ * [FIX] nm.php -> master.m3u8 fallback
+ * [FIX] parseNpConfig brace-counting
+ * [FIX] Host kontrolü contains("pichive")
+ */
 class AsyaWatchProvider : MainAPI() {
     override var name = "AsyaWatch"
     override var mainUrl = "https://asyawatch.com"
@@ -248,7 +257,10 @@ class AsyaWatchProvider : MainAPI() {
 
         Regex("""(?i)["'](?:src|master)["']\s*:\s*["'](https?://[^"']+)["']""")
             .findAll(pageText).map { cleanUrl(it.groupValues[1]) }
-            .filter { it.contains("pichive", true) || it.contains("hotlinger", true) || it.contains("playru", true) || it.isMediaUrl() }
+            .filter {
+                it.contains("pichive", true) || it.contains("hotlinger", true) ||
+                    it.contains("playru", true) || it.isMediaUrl()
+            }
             .forEach(candidates::add)
 
         document.select("iframe[src], iframe[data-src], video[src], video source[src], source[src]").forEach { element ->
@@ -316,7 +328,7 @@ class AsyaWatchProvider : MainAPI() {
                         for (j in 0 until sources.length()) {
                             val rawFile = sources.optJSONObject(j)?.optString("file")
                                 ?.takeIf { it.startsWith("http", true) } ?: continue
-                            val master = if (rawFile.contains("nm.php", true)) {
+                            val master = if (rawFile.contains("/nm.php", true)) {
                                 rawFile.replace("/nm.php", "/master.m3u8")
                             } else rawFile
                             val path = master.substringBefore('?').lowercase()
@@ -338,7 +350,6 @@ class AsyaWatchProvider : MainAPI() {
                 .findAll(embed).map { it.groupValues[1].replace("\\/", "/") }.distinct()
 
             for (rawMaster in rawMasters) {
-                // [FIX] nm.php -> master.m3u8 önce dene (proof gerektirmez)
                 val masterM3u8 = if (rawMaster.contains("/nm.php")) rawMaster.replace("/nm.php", "/master.m3u8") else rawMaster
                 val masterWithProof = pichiveSign(embed, rawMaster)
 
@@ -529,9 +540,6 @@ class AsyaWatchProvider : MainAPI() {
         )
     }
 
-    // ============================================================
-    // [FIX] extractFourPichive - nm.php -> master.m3u8 fallback eklendi
-    // ============================================================
     private suspend fun extractFourPichive(
         iframeUrl: String,
         referer: String,
@@ -603,10 +611,6 @@ class AsyaWatchProvider : MainAPI() {
                 .mapNotNull { key -> source.optString(key).takeIf { it.isNotBlank() && !it.equals("null", true) } }
                 .firstOrNull() ?: "Orijinal"
 
-            // [FIX] Öncelik sırası:
-            // 1) master.m3u8 (nm.php yerine) — proof gerektirmez
-            // 2) nm.php?p=proof — proof varsa
-            // 3) orijinal nm.php — son çare
             val urlsToTry = linkedSetOf<String>()
 
             if (masterPath.equals("/nm.php", true) || masterPath.equals("/nl.php", true)) {
@@ -643,7 +647,7 @@ class AsyaWatchProvider : MainAPI() {
     }
 
     // ============================================================
-    // [FIX] pichiveGateNonce - (32 - bits) shift pattern desteği
+    // [FIX] pichiveGateNonce - outer call prefix kesme + BE/LE + multi shift
     // ============================================================
     private fun pichiveGateNonce(html: String): String? {
         val gateBody = Regex(""""gate"\s*:\s*(\{[\s\S]*?\})""", RegexOption.DOT_MATCHES_ALL)
@@ -652,26 +656,35 @@ class AsyaWatchProvider : MainAPI() {
         val bits = Regex(""""b"\s*:\s*(\d+)"""").find(gateBody)?.groupValues?.get(1)?.toIntOrNull() ?: 12
 
         val digest = MessageDigest.getInstance("SHA-256")
-        fun wordAt(message: String, index: Int): Long {
-            val bytes = digest.digest(message.toByteArray(Charsets.UTF_8))
+
+        fun wordAtBE(bytes: ByteArray, index: Int): Long {
             val offset = index.coerceIn(0, 7) * 4
             return ((bytes[offset].toLong() and 0xff) shl 24) or
                 ((bytes[offset + 1].toLong() and 0xff) shl 16) or
                 ((bytes[offset + 2].toLong() and 0xff) shl 8) or
                 (bytes[offset + 3].toLong() and 0xff)
         }
+        fun wordAtLE(bytes: ByteArray, index: Int): Long {
+            val offset = index.coerceIn(0, 7) * 4
+            return ((bytes[offset + 3].toLong() and 0xff) shl 24) or
+                ((bytes[offset + 2].toLong() and 0xff) shl 16) or
+                ((bytes[offset + 1].toLong() and 0xff) shl 8) or
+                (bytes[offset].toLong() and 0xff)
+        }
 
         val function = Regex(
             """(?:window\.)?NP_GATE\s*=\s*(?:function\s*\(\s*(\w+)\s*,\s*(\w+)\s*\)\s*\{([\s\S]*?)\}|\(\s*(\w+)\s*,\s*(\w+)\s*\)\s*=>\s*\{([\s\S]*?)\})\s*;?""",
             RegexOption.DOT_MATCHES_ALL,
-        ).find(html)
-
-        val defaultShift = 32 - bits
-
-        if (function == null) {
-            log("gateNonce: NP_GATE fn yok, brute force n:i")
-            for (i in 0 until 100_000_000) {
-                if (wordAt("$n:$i", 0) ushr defaultShift == 0L) { log("gateNonce: brute found $i"); return i.toString() }
+        ).find(html) ?: run {
+            // Fallback: NP_GATE yoksa brute force (n:i formatı, BE)
+            log("gateNonce: NP_GATE fn yok, brute force")
+            val shift = 32 - bits
+            for (i in 0 until 20_000_000) {
+                val bytes = digest.digest("$n:$i".toByteArray(Charsets.UTF_8))
+                if (wordAtBE(bytes, 0) ushr shift == 0L) {
+                    log("gateNonce: brute found $i")
+                    return i.toString()
+                }
             }
             return null
         }
@@ -690,54 +703,55 @@ class AsyaWatchProvider : MainAPI() {
         val nonceVar = nonceMatch.groupValues[1]
         val radix = nonceMatch.groupValues.getOrNull(2)?.toIntOrNull() ?: 36
 
-        // [FIX] Hash çağrısını ve word index'i çıkar
         val hashCallMatch = Regex("""\w+\s*\(([^)]+)\)\s*\[(\d+)\]""").find(body)
             ?: run { log("gateNonce: hash call yok"); return null }
-        val hashCall = hashCallMatch.groupValues[1]
+        val rawHashCall = hashCallMatch.groupValues[1].trim()
         val wordIndex = hashCallMatch.groupValues[2].toIntOrNull() ?: 0
 
-        // [FIX] Shift değerini çıkar - (32 - bits) formatını destekle
+        // [FIX] Başındaki outer call prefix'ini kes: "(_rig(_pax+..." -> "_pax+..."
+        val hashCall = rawHashCall.split('(').last().ifBlank { rawHashCall }
+        log("gateNonce: rawHashCall=$rawHashCall cleanHashCall=$hashCall wordIndex=$wordIndex")
+
         val shiftExpr = Regex("""\[\d+\]\s*(>>>|>>)\s*(\(\s*\d+\s*-\s*\w+\s*\)|\d+)""").find(body)
-        val actualShift: Int
-        val useUnsigned: Boolean
+        val defaultShift = 32 - bits
+        val shiftsToTry = linkedSetOf(defaultShift)
         if (shiftExpr != null) {
             val shiftRaw = shiftExpr.groupValues[2]
-            useUnsigned = shiftExpr.groupValues[1] == ">>>"
-            actualShift = if (shiftRaw.contains("-")) {
+            val shiftVal = if (shiftRaw.contains("-")) {
                 val literal = Regex("""(\d+)\s*-\s*\w+""").find(shiftRaw)?.groupValues?.get(1)?.toIntOrNull() ?: 32
-                literal - bits
-            } else {
-                shiftRaw.toIntOrNull() ?: defaultShift
-            }
-            log("gateNonce: shift expr matched raw=$shiftRaw -> shift=$actualShift unsigned=$useUnsigned")
-        } else {
-            // Shift ifadesi yok, ama (32 - bits) varsayalım
-            actualShift = defaultShift
-            useUnsigned = true
-            log("gateNonce: shift expr yok, default shift=$actualShift")
+                (literal - bits).coerceIn(0, 32)
+            } else shiftRaw.toIntOrNull() ?: defaultShift
+            shiftsToTry.add(0, shiftVal)
         }
-
-        log("gateNonce: hashCall=$hashCall wordIndex=$wordIndex radix=$radix salt=$salt nonceVar=$nonceVar firstArg=$firstArg")
+        log("gateNonce: shifts=$shiftsToTry salt=$salt nonceVar=$nonceVar firstArg=$firstArg")
 
         val callParts = hashCall.split('+').map { it.trim() }
 
-        for (i in 0 until 100_000_000) {
-            val nonce = java.lang.Long.toString(i.toLong(), radix)
-            val message = buildString {
-                for (part in callParts) {
-                    when {
-                        part == firstArg -> append(n)
-                        part == nonceVar -> append(nonce)
-                        saltVarName.isNotEmpty() && part == saltVarName -> append(salt)
-                        else -> append(part.trim('\'', '"'))
+        for (shift in shiftsToTry) {
+            for (useLE in listOf(false, true)) {
+                for (i in 0 until 500_000) {
+                    val nonce = java.lang.Long.toString(i.toLong(), radix)
+                    val message = buildString {
+                        for (part in callParts) {
+                            when {
+                                part == firstArg -> append(n)
+                                part == nonceVar -> append(nonce)
+                                saltVarName.isNotEmpty() && part == saltVarName -> append(salt)
+                                else -> append(part.trim('\'', '"'))
+                            }
+                        }
+                    }
+                    val bytes = digest.digest(message.toByteArray(Charsets.UTF_8))
+                    val word = if (useLE) wordAtLE(bytes, wordIndex) else wordAtBE(bytes, wordIndex)
+                    if ((word ushr shift) == 0L) {
+                        log("gateNonce: FOUND nonce=$nonce shift=$shift LE=$useLE msg=$message")
+                        return nonce
                     }
                 }
+                log("gateNonce: exhausted shift=$shift LE=$useLE")
             }
-            val word = wordAt(message, wordIndex)
-            val valid = if (useUnsigned) (word ushr actualShift) == 0L else (word shr actualShift) == 0L
-            if (valid) { log("gateNonce: found nonce=$nonce"); return nonce }
         }
-        log("gateNonce: exhausted")
+        log("gateNonce: ALL EXHAUSTED")
         return null
     }
 
