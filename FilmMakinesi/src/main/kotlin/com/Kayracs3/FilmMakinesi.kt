@@ -459,7 +459,7 @@ class FilmMakinesi : MainAPI() {
 
         // JS içine doğrudan gömülmüş VTT/SRT/ASS adresleri (mutlak veya göreli).
         val directUrls = Regex(
-            """(?i)(?:(?:https?:)?//|/)[^"'<>\\s]+?\.(?:vtt|srt|ass|ssa|ttml|dfxp|webvtt)(?:\?[^"'<>\\s]*)?"""
+            """(?i)(?:(?:https?:)?//|/)[^"'<>\s]+?\.(?:vtt|srt|ass|ssa|ttml|dfxp|webvtt)(?:\?[^"'<>\s]*)?"""
         )
         for (match in directUrls.findAll(normalizedHtml)) {
             emit(match.value)
