@@ -2,6 +2,15 @@
 
 ## 2026-11-28
 
+<!-- kayra-commit:32e37086d78c4df6e3ef856857b79a15038228a9 -->
+### Fix FilmMakinesi homepage listing parsing
+
+- Etkilenen alanlar: FilmMakinesi
+- Commit: [32e3708](https://github.com/Kayracs3/Kayra/commit/32e37086d78c4df6e3ef856857b79a15038228a9)
+
+
+## 2026-11-28
+
 <!-- kayra-commit:b18d924f26a98132ed2a8152975739e24b89ce4e -->
 ### Fix AsyaWatch Sequence isNotEmpty compilation error
 
