@@ -2,6 +2,15 @@
 
 ## 2026-11-28
 
+<!-- kayra-commit:b96368d31ed15ab326c5d224d6933064ca989666 -->
+### Improve FilmMakinesi poster card extraction
+
+- Etkilenen alanlar: FilmMakinesi
+- Commit: [b96368d](https://github.com/Kayracs3/Kayra/commit/b96368d31ed15ab326c5d224d6933064ca989666)
+
+
+## 2026-11-28
+
 <!-- kayra-commit:5d7cbec3599c2ba6bcff645139b2ccf58c0d1a10 -->
 ### Update print statement from 'Hello' to 'Goodbye'
 
