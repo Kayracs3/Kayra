@@ -414,23 +414,24 @@ class KayraLive(private val context: Context) : MainAPI() {
         }
 
         val restrictedCategoryIds = mutableSetOf<String>()
-        val categoryNames = runCatching {
-            val categories = requestXtreamArray(credentials, "get_live_categories")
-            buildMap {
-                for (index in 0 until categories.length()) {
-                    val item = categories.optJSONObject(index) ?: continue
-                    val id = jsonText(item, "category_id") ?: continue
-                    val title = jsonText(item, "category_name") ?: continue
-                    if (isRestricted(title, title, title)) {
-                        restrictedCategoryIds.add(id)
-                    } else {
-                        put(id, title)
-                    }
+        val categories = try {
+            requestXtreamArray(credentials, "get_live_categories")
+        } catch (e: Exception) {
+            println("KayraLive: Xtream kategori isteği başarısız: ${e::class.simpleName}")
+            throw ErrorLoadingException("Xtream canlı kategori listesi alınamadı")
+        }
+        val categoryNames = buildMap {
+            for (index in 0 until categories.length()) {
+                val item = categories.optJSONObject(index) ?: continue
+                val id = jsonText(item, "category_id") ?: continue
+                val title = jsonText(item, "category_name") ?: continue
+                if (isRestricted(title, title, title)) {
+                    restrictedCategoryIds.add(id)
+                } else {
+                    put(id, title)
                 }
             }
-        }.onFailure {
-            println("KayraLive: Xtream kategori listesi alınamadı: ${it::class.simpleName}")
-        }.getOrDefault(emptyMap())
+        }
 
         val streams = requestXtreamArray(credentials, "get_live_streams")
         val serverBase = xtreamServerBase(credentials)
@@ -448,9 +449,10 @@ class KayraLive(private val context: Context) : MainAPI() {
             // A restricted category stays hidden even when its channel name looks harmless.
             if (categoryId.isNotBlank() && categoryId in restrictedCategoryIds) continue
 
+            // Do not show streams whose category cannot be identified and screened.
             val group = categoryNames[categoryId]
                 ?: jsonText(item, "category_name")
-                ?: "Diğer"
+                ?: continue
 
             // Keep the existing adult-labelled channel/category exclusion.
             if (isRestricted(name, group, name)) continue
@@ -520,9 +522,11 @@ class KayraLive(private val context: Context) : MainAPI() {
                     } catch (e: CancellationException) {
                         throw e
                     } catch (e: Exception) {
+                        val safeMessage = e.message.orEmpty()
+                            .replace(Regex("(?i)(username|password)=([^&\\\\s]+)"), "$1=[redacted]")
                         println(
                             "KayraLive: Xtream Player API başarısız: " +
-                                "${e::class.simpleName}: ${e.message.orEmpty().take(180)}"
+                                "${e::class.simpleName}: ${safeMessage.take(180)}"
                         )
                         sourceErrors += "Liste ${index + 1} Xtream API: ${e::class.simpleName ?: "hata"}"
                         emptyList()
