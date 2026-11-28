@@ -2,6 +2,15 @@
 
 ## 2026-11-28
 
+<!-- kayra-commit:1f9f491daacb19a4ab0d13b74aa6004e5fd64407 -->
+### Fix AsyaWatch nonce shift set insertion
+
+- Etkilenen alanlar: AsyaWatch
+- Commit: [1f9f491](https://github.com/Kayracs3/Kayra/commit/1f9f491daacb19a4ab0d13b74aa6004e5fd64407)
+
+
+## 2026-11-28
+
 <!-- kayra-commit:0cc4f2ddb522388dbd5799ecc2b9d4dcf0f19bb1 -->
 ### Bump version from 40 to 41
 
