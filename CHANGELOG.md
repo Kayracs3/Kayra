@@ -2,6 +2,15 @@
 
 ## 2026-11-28
 
+<!-- kayra-commit:0cc4f2ddb522388dbd5799ecc2b9d4dcf0f19bb1 -->
+### Bump version from 40 to 41
+
+- Etkilenen alanlar: AsyaWatch
+- Commit: [0cc4f2d](https://github.com/Kayracs3/Kayra/commit/0cc4f2ddb522388dbd5799ecc2b9d4dcf0f19bb1)
+
+
+## 2026-11-28
+
 <!-- kayra-commit:cc6d6f3f084ca794adf84900f390dc4a5f880e2f -->
 ### Fix multiple issues in AsyaWatch provider
 
