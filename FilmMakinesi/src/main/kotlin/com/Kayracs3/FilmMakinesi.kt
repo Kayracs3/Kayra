@@ -441,22 +441,23 @@ class FilmMakinesi : MainAPI() {
     private fun findCard(
         anchor: Element,
     ): Element? {
-        if (
-            anchor.selectFirst("img") != null
-        ) {
+        val posterSelector =
+            "img,source,[data-poster],[data-image],[data-src],[data-background],[style*=background]"
+
+        if (anchor.selectFirst(posterSelector) != null) {
             return anchor
         }
 
         var current: Element? = anchor
 
-        repeat(5) {
+        repeat(7) {
             current = current?.parent()
 
             val parent =
                 current ?: return null
 
             if (
-                parent.selectFirst("img") != null &&
+                parent.selectFirst(posterSelector) != null &&
                 parent.selectFirst("a[href]") != null
             ) {
                 return parent
