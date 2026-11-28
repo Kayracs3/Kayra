@@ -98,19 +98,64 @@ class KayraLive(private val context: Context) : MainAPI() {
                 val uri = URI(value)
                 value.takeIf {
                     uri.scheme.equals("https", ignoreCase = true) &&
-                        !uri.host.isNullOrBlank()
+                        !uri.host.isNullOrBlank() &&
+                        uri.rawUserInfo.isNullOrBlank()
                 }
             }.getOrNull()
         }
 
-        // Playlist entries may use HTTP only on the single host supplied by the user.
-        // User-configured playlist source URLs themselves remain HTTPS-only.
+        /**
+         * Playlist sources may use HTTP only for the exact KSTV Xtream endpoint.
+         * All other user-configured playlist URLs must remain HTTPS.
+         */
+        private fun safePlaylistUrl(raw: String): String? {
+            val value = raw.trim().replace("\\&", "&")
+            if (value.isBlank()) return null
+            safeHttpsUrl(value)?.let { return it }
+
+            return runCatching {
+                val uri = URI(value)
+                val query = uri.rawQuery.orEmpty()
+                    .split('&')
+                    .mapNotNull { part ->
+                        val key = part.substringBefore('=')
+                        val item = part.substringAfter('=', "")
+                        key.takeIf { it.isNotBlank() }?.let { it to item }
+                    }
+                    .toMap()
+
+                val allowedKstvEndpoint =
+                    uri.scheme.equals("http", ignoreCase = true) &&
+                        uri.host.equals("kstv.us", ignoreCase = true) &&
+                        uri.port == 8080 &&
+                        uri.path.equals("/get.php", ignoreCase = true) &&
+                        uri.rawUserInfo.isNullOrBlank() &&
+                        uri.rawFragment.isNullOrBlank() &&
+                        !query["username"].isNullOrBlank() &&
+                        !query["password"].isNullOrBlank() &&
+                        query["type"].equals("m3u_plus", ignoreCase = true) &&
+                        query["output"].equals("ts", ignoreCase = true)
+
+                value.takeIf { allowedKstvEndpoint }
+            }.getOrNull()
+        }
+
+        // HTTP playback is allowed only for the same KSTV host and Xtream live path.
+        // The existing legacy-IP exception is preserved without broadening HTTP access.
         private fun safeStreamUrl(raw: String): String? {
-            val value = raw.trim()
+            val value = raw.trim().replace("\\&", "&")
             safeHttpsUrl(value)?.let { return it }
             return runCatching {
                 val uri = URI(value)
-                val isAllowedHttp =
+                val isKstvHttp =
+                    uri.scheme.equals("http", ignoreCase = true) &&
+                        uri.host.equals("kstv.us", ignoreCase = true) &&
+                        uri.port == 8080 &&
+                        uri.path.startsWith("/live/", ignoreCase = true) &&
+                        uri.rawFragment.isNullOrBlank() &&
+                        uri.rawUserInfo.isNullOrBlank()
+
+                val isLegacyHttp =
                     uri.scheme.equals("http", ignoreCase = true) &&
                         uri.host == "65.108.239.207" &&
                         uri.port == -1 &&
@@ -118,10 +163,13 @@ class KayraLive(private val context: Context) : MainAPI() {
                         uri.rawFragment.isNullOrBlank() &&
                         uri.rawUserInfo.isNullOrBlank()
 
-                if (isAllowedHttp) {
-                    value.replaceFirst(Regex("^http://", RegexOption.IGNORE_CASE), "https://")
-                } else {
-                    null
+                when {
+                    isKstvHttp -> value
+                    isLegacyHttp -> value.replaceFirst(
+                        Regex("^http://", RegexOption.IGNORE_CASE),
+                        "https://"
+                    )
+                    else -> null
                 }
             }.getOrNull()
         }
@@ -180,7 +228,7 @@ class KayraLive(private val context: Context) : MainAPI() {
 
         if (urls.isEmpty() || urls.size > MAX_PLAYLIST_SOURCES) return false
 
-        val normalized = urls.mapNotNull { safeHttpsUrl(it) }
+        val normalized = urls.mapNotNull { safePlaylistUrl(it) }
         if (normalized.size != urls.size) return false
 
         preferences.edit()
@@ -206,7 +254,7 @@ class KayraLive(private val context: Context) : MainAPI() {
         }
 
         val playlistUrls = configuredPlaylistUrl.lineSequence()
-            .mapNotNull { safeHttpsUrl(it) }
+            .mapNotNull { safePlaylistUrl(it) }
             .distinct()
             .take(MAX_PLAYLIST_SOURCES)
             .toList()
@@ -242,11 +290,12 @@ class KayraLive(private val context: Context) : MainAPI() {
                 if (body.length > MAX_PLAYLIST_CHARS) {
                     throw ErrorLoadingException("M3U dosyası 5 MB sınırını aşıyor")
                 }
-                if (!body.trimStart().startsWith("#EXTM3U")) {
+                val playlistBody = body.removePrefix("\uFEFF")
+                if (!playlistBody.trimStart().startsWith("#EXTM3U")) {
                     throw ErrorLoadingException("Yanıt geçerli bir M3U listesi değil")
                 }
 
-                parsePlaylist(body)
+                parsePlaylist(playlistBody)
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {

@@ -23,14 +23,16 @@ class KayraLivePlugin : Plugin() {
                     InputType.TYPE_TEXT_FLAG_MULTI_LINE
                 setSingleLine(false)
                 maxLines = 6
-                hint = "Her satıra bir HTTPS M3U adresi"
+                hint = "HTTPS M3U veya KSTV Xtream URL'si"
                 setText(provider.configuredPlaylistUrl)
             }
 
             AlertDialog.Builder(settingsContext)
                 .setTitle("KayraLive – Kanal Listesi")
                 .setMessage(
-                    "Erişim ve yayın kullanım hakkına sahip olduğun bir veya daha fazla HTTPS M3U/M3U8 adresi gir; her satıra bir adres yaz (en fazla 10). " +
+                    "Erişim ve yayın kullanım hakkına sahip olduğun HTTPS M3U/M3U8 adreslerini veya KSTV Xtream get.php adresini gir. Her satıra bir adres yaz (en fazla 10). " +
+                        "KSTV için HTTP desteği yalnızca kstv.us:8080/get.php ve bu sunucunun /live/ yayın yollarıyla sınırlıdır. " +
+                        "Uyarı: HTTP bağlantısında abonelik bilgileri şifrelenmeden iletilir; bu adresi paylaşma ve mümkünse sağlayıcıdan HTTPS iste. " +
                         "18+ / yetişkin olarak etiketlenen kanallar otomatik olarak gizlenir."
                 )
                 .setView(input)
@@ -38,7 +40,7 @@ class KayraLivePlugin : Plugin() {
                     val saved = provider.savePlaylistUrl(input.text?.toString().orEmpty())
                     Toast.makeText(
                         settingsContext,
-                        if (saved) "Kanal listeleri kaydedildi." else "Geçerli HTTPS M3U adresleri gir; her satıra bir tane (en fazla 10).",
+                        if (saved) "Kanal listeleri kaydedildi." else "HTTPS M3U adresi veya desteklenen KSTV Xtream adresi gir; her satıra bir tane (en fazla 10).",
                         Toast.LENGTH_LONG
                     ).show()
                 }
