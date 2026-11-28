@@ -60,24 +60,18 @@ class FilmMakinesi : MainAPI() {
         "Accept" to "image/webp,image/jpeg,image/png,image/*;q=0.8,*/*;q=0.5"
     )
 
-    override val mainPage = mainPageOf(       
-        "$mainUrl/filmler-fmuyqb/" to "Son Filmler",
-        "$mainUrl/yabanci-dizi-izle-2/" to "Son Diziler",       
-        "$mainUrl/tur/aksiyon-fm1/film/" to "Aksiyon Filmleri",
-        "$mainUrl/tur/aile-fm2/film/" to "Aile Filmleri",
-        "$mainUrl/tur/animasyon-fm2/film/" to "Animasyon Filmleri",
-        "$mainUrl/tur/bilim-kurgu-fm3/film/" to "Bilim Kurgu Filmleri",
-        "$mainUrl/tur/fantastik-fm1/film/" to "Fantastik Filmleri",
-        "$mainUrl/tur/gerilim-fm1/film/" to "Gerilim Filmleri",
-        "$mainUrl/tur/gizem/film/" to "Gizem Filmleri",
-        "$mainUrl/tur/komedi-fm1/film/" to "Komedi Filmleri",
-        "$mainUrl/tur/korku-fm2/film/" to "Korku Filmleri",       
-        "$mainUrl/tur/romantik-fm1/film/" to "Romantik Filmleri",
-        "$mainUrl/tur/aksiyon-fm1/dizi/" to "Aksiyon Dizileri",
-        "$mainUrl/tur/animasyon-fm7/dizi/" to "Animasyon Dizileri",
-        "$mainUrl/tur/bilim-kurgu-fm3/dizi/" to "Bilim Kurgu Dizileri",
-        "$mainUrl/tur/korku-fm2/dizi/" to "Korku Dizileri",       
-        "$mainUrl/tur/romantik-fm1/dizi/" to "Romantik Dizileri",
+    override val mainPage = mainPageOf(            
+        "$mainUrl/aksiyon-filmleri-hd-izle/" to "Aksiyon Filmleri",
+        "$mainUrl/aile-filmleri-hd-izle/" to "Aile Filmleri",
+        "$mainUrl/animasyon-filmleri-hd-izle/" to "Animasyon Filmleri",
+        "$mainUrl/bilim-kurgu-filmleri-hd-izle/" to "Bilim Kurgu Filmleri",
+        "$mainUrl/fantastik-filmleri-hd-izle/" to "Fantastik Filmleri",
+        "$mainUrl/gerilim-filmleri-hd-izle/" to "Gerilim Filmleri",
+        "$mainUrl/gizem-filmleri-hd-izle/" to "Gizem Filmleri",
+        "$mainUrl/komedi-fimleri-hd-izle/" to "Komedi Filmleri",
+        "$mainUrl/korku-filmleri-hd-izle/" to "Korku Filmleri",       
+        "$mainUrl/romantik-filmleri-hd-izle/" to "Romantik Filmleri",
+
 
     )
 
