@@ -2,6 +2,15 @@
 
 ## 2026-11-29
 
+<!-- kayra-commit:5d7b823078962b7ae1623c2ed29c9177419dce10 -->
+### KayraLive: remove content-name and category filters
+
+- Etkilenen alanlar: KayraLive
+- Commit: [5d7b823](https://github.com/Kayracs3/Kayra/commit/5d7b823078962b7ae1623c2ed29c9177419dce10)
+
+
+## 2026-11-29
+
 <!-- kayra-commit:9e6f3e008d108709b9064eed25208e97a9ff2f45 -->
 ### KayraLive: remove bundled channels and retain uncategorized Xtream streams
 
