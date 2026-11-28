@@ -2,6 +2,15 @@
 
 ## 2026-11-29
 
+<!-- kayra-commit:9a2d0e14388981dd58f03e35f8e8c16ae596b862 -->
+### KayraLive: retain explicit adult-label safety filter
+
+- Etkilenen alanlar: KayraLive
+- Commit: [9a2d0e1](https://github.com/Kayracs3/Kayra/commit/9a2d0e14388981dd58f03e35f8e8c16ae596b862)
+
+
+## 2026-11-29
+
 <!-- kayra-commit:5d7b823078962b7ae1623c2ed29c9177419dce10 -->
 ### KayraLive: remove content-name and category filters
 
