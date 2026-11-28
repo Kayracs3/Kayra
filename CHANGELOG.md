@@ -2,6 +2,15 @@
 
 ## 2026-11-29
 
+<!-- kayra-commit:c5c177f3d416523a5f19001aedd79ed536ffa6c0 -->
+### KayraLive: log Xtream channel omissions
+
+- Etkilenen alanlar: KayraLive
+- Commit: [c5c177f](https://github.com/Kayracs3/Kayra/commit/c5c177f3d416523a5f19001aedd79ed536ffa6c0)
+
+
+## 2026-11-29
+
 <!-- kayra-commit:9a2d0e14388981dd58f03e35f8e8c16ae596b862 -->
 ### KayraLive: retain explicit adult-label safety filter
 
