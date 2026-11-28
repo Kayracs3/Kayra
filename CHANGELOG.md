@@ -2,6 +2,15 @@
 
 ## 2026-11-28
 
+<!-- kayra-commit:55b20c3d9fe59fbfea18e2df2fa92273afd52224 -->
+### Validate AsyaWatch Pichive HLS responses
+
+- Etkilenen alanlar: AsyaWatch
+- Commit: [55b20c3](https://github.com/Kayracs3/Kayra/commit/55b20c3d9fe59fbfea18e2df2fa92273afd52224)
+
+
+## 2026-11-28
+
 <!-- kayra-commit:580780138e9faa2b76e651a6c8584385135fbee2 -->
 ### Dizilla sürümünü 29 yap
 
