@@ -625,10 +625,10 @@
         "name": "JetFilmizle"
     },
     {
-        "fileHash": "sha256-e0e4d6104d12390abd89cb275004f5c4410734da5b79b1eaac72f2fa13216707",
+        "fileHash": "sha256-ae650e98d37bef965c3b65b91cf128b65566e46da9e061e35cbe42477714e14e",
         "apiVersion": 1,
         "repositoryUrl": "https://github.com/Kayracs3/Kayra",
-        "fileSize": 26869,
+        "fileSize": 35604,
         "status": 3,
         "language": "tr",
         "authors": [
@@ -637,9 +637,9 @@
         "tvTypes": [
             "Live"
         ],
-        "version": 11,
+        "version": 17,
         "internalName": "KayraLive",
-        "description": "Kullan\u0131c\u0131n\u0131n yetkili M3U/M3U8 listeleri i\u00e7in canl\u0131 TV sa\u011flay\u0131c\u0131s\u0131",
+        "description": "Yetkili M3U/M3U8 ve Xtream Player API kaynaklar\u0131 i\u00e7in canl\u0131 TV sa\u011flay\u0131c\u0131s\u0131",
         "url": "https://raw.githubusercontent.com/Kayracs3/Kayra/builds/KayraLive.cs3",
         "name": "KayraLive"
     },
