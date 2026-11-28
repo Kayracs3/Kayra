@@ -43,6 +43,10 @@ class FilmMakinesi : MainAPI() {
         "Referer" to "$mainUrl/",
     )
 
+    private val posterHeaders = requestHeaders + (
+        "Accept" to "image/avif,image/webp,image/apng,image/svg+xml,image/*,*/*;q=0.8"
+    )
+
     override val mainPage = mainPageOf(
         "$mainUrl/" to "Ana Sayfa",
         "$mainUrl/filmler-fmuyqb/" to "Son Filmler",
@@ -332,18 +336,24 @@ class FilmMakinesi : MainAPI() {
     private fun parseListPage(
         document: Document,
     ): List<SearchResponse> {
-        return document
-            .select("a[href]")
-            .mapNotNull { anchor ->
+        val anchors = document.select("a[href]")
+        var detailLinks = 0
+        var posterCount = 0
+
+        val parsed = anchors.mapNotNull { anchor ->
 
                 val href = contentHref(anchor)
                     ?: return@mapNotNull null
+                detailLinks++
 
                 val card = findCard(anchor)
                 val image = findPosterImage(
                     anchor,
                     card,
                 )
+                val poster = image?.let(::posterUrlOf)
+                    ?: findPosterUrl(anchor, card)
+                if (!poster.isNullOrBlank()) posterCount++
 
                 val cardText = (
                     anchor.text() + " " +
@@ -395,10 +405,8 @@ class FilmMakinesi : MainAPI() {
                         href,
                         TvType.TvSeries,
                     ) {
-                        posterUrl =
-                            image?.let(
-                                ::posterUrlOf
-                            )
+                        posterUrl = poster
+                        posterHeaders = this@FilmMakinesi.posterHeaders
 
                         score?.let {
                             this.score =
@@ -411,10 +419,8 @@ class FilmMakinesi : MainAPI() {
                         href,
                         TvType.Movie,
                     ) {
-                        posterUrl =
-                            image?.let(
-                                ::posterUrlOf
-                            )
+                        posterUrl = poster
+                        posterHeaders = this@FilmMakinesi.posterHeaders
 
                         score?.let {
                             this.score =
@@ -423,9 +429,13 @@ class FilmMakinesi : MainAPI() {
                     }
                 }
             }
-            .distinctBy {
-                it.url
-            }
+
+        val unique = parsed.distinctBy { it.url }
+        Log.d(
+            "FILMMAKINESI",
+            "parseListPage: anchors=${anchors.size}, detailLinks=$detailLinks, posters=$posterCount, results=${unique.size}",
+        )
+        return unique
     }
 
     private fun findCard(
@@ -460,40 +470,99 @@ class FilmMakinesi : MainAPI() {
         anchor: Element,
         card: Element?,
     ): Element? {
-        anchor.selectFirst("img")
-            ?.let {
-                return it
-            }
+        val candidates = ArrayList<Element>()
+        candidates.addAll(anchor.select("img,source"))
+        if (card != null) {
+            candidates.addAll(card.select("img,source"))
+        }
 
-        card?.select("img")
-            ?.firstOrNull { image ->
-                val src = firstNonBlank(
-                    image.attr("data-src"),
-                    image.attr("data-lazy-src"),
-                    image.attr("data-original"),
-                    image.attr("src"),
-                ).orEmpty()
-
-                !isBadImage(src)
+        return candidates
+            .distinct()
+            .firstOrNull { image ->
+                imageSource(image) != null
             }
-            ?.let {
-                return it
-            }
-
-        return null
     }
 
     private fun posterUrlOf(
         image: Element,
     ): String? {
-        val src = firstNonBlank(
-            image.attr("data-src"),
-            image.attr("data-lazy-src"),
-            image.attr("data-original"),
-            image.attr("src"),
-        ) ?: return null
+        return imageSource(image)
+    }
 
-        return fixUrlNull(src)
+    private fun findPosterUrl(
+        anchor: Element,
+        card: Element?,
+    ): String? {
+        val candidates = ArrayList<Element>()
+        candidates.add(anchor)
+        if (card != null) candidates.add(card)
+
+        candidates.addAll(
+            anchor.select("img,source,[data-poster],[data-image],[data-src],[data-background],[style]")
+        )
+        if (card != null) {
+            candidates.addAll(
+                card.select("img,source,[data-poster],[data-image],[data-src],[data-background],[style]")
+            )
+        }
+
+        return candidates
+            .distinct()
+            .firstNotNullOfOrNull(::imageSource)
+    }
+
+    private fun imageSource(
+        element: Element,
+    ): String? {
+        val attributes = listOf(
+            "data-src",
+            "data-lazy-src",
+            "data-original",
+            "data-original-src",
+            "data-src-url",
+            "data-image",
+            "data-poster",
+            "data-background",
+            "data-lazy",
+            "data-srcset",
+            "srcset",
+            "src",
+        )
+
+        for (attribute in attributes) {
+            val raw = element.attr(attribute).trim()
+            if (raw.isBlank()) continue
+
+            val values = if (
+                attribute.contains("srcset", ignoreCase = true)
+            ) {
+                raw.split(",")
+                    .map { it.trim().substringBefore(" ").trim() }
+                    .asReversed()
+            } else {
+                listOf(raw)
+            }
+
+            for (value in values) {
+                if (value.isBlank() || isBadImage(value)) continue
+                val resolved = fixUrlNull(value)
+                if (!resolved.isNullOrBlank() && !isBadImage(resolved)) {
+                    return resolved
+                }
+            }
+        }
+
+        val style = element.attr("style")
+        val background = Regex(
+            """url\((?:['"])?([^)'"]+)(?:['"])?\)""",
+            RegexOption.IGNORE_CASE,
+        ).find(style)?.groupValues?.getOrNull(1)?.trim()
+
+        if (!background.isNullOrBlank() && !isBadImage(background)) {
+            return fixUrlNull(background)
+        }
+
+        return null
     }
 
     private fun isBadImage(
