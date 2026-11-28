@@ -63,11 +63,6 @@ class KayraLive(private val context: Context) : MainAPI() {
         private const val USER_AGENT =
             "Mozilla/5.0 (Linux; Android 12) AppleWebKit/537.36 Chrome/120.0.0.0 Mobile Safari/537.36"
 
-        // Conservative metadata filter. Adult-labelled entries are never shown.
-        private val RESTRICTED_LABEL = Regex(
-            """(?i)(18\s*\+|xxx|adult|adults|yetişkin|erotik|porn(?:o)?|porno|erotic|sex|playboy|hustler|brazzers|penthouse)"""
-        )
-
         private val ATTRIBUTE = Regex(
             """([A-Za-z0-9_-]+)\s*=\s*(?:"([^"]*)"|'([^']*)')"""
         )
@@ -288,10 +283,6 @@ class KayraLive(private val context: Context) : MainAPI() {
             return Channel(fields[0], streamUrl, fields[1], fields[2].ifBlank { null })
         }
 
-        private fun isRestricted(name: String, group: String, tvgName: String): Boolean {
-            val value = "$name $group $tvgName"
-            return RESTRICTED_LABEL.containsMatchIn(value)
-        }
     }
 
     val configuredPlaylistUrl: String
@@ -389,7 +380,6 @@ class KayraLive(private val context: Context) : MainAPI() {
             }
         }
 
-        val restrictedCategoryIds = mutableSetOf<String>()
         val categories = try {
             requestXtreamArray(credentials, "get_live_categories")
         } catch (e: CancellationException) {
@@ -403,11 +393,7 @@ class KayraLive(private val context: Context) : MainAPI() {
                 val item = categories.optJSONObject(index) ?: continue
                 val id = jsonText(item, "category_id") ?: continue
                 val title = jsonText(item, "category_name") ?: continue
-                if (isRestricted(title, title, title)) {
-                    restrictedCategoryIds.add(id)
-                } else {
-                    put(id, title)
-                }
+                put(id, title)
             }
         }
 
@@ -424,18 +410,12 @@ class KayraLive(private val context: Context) : MainAPI() {
             if (!streamId.matches(Regex("[A-Za-z0-9_-]{1,32}"))) continue
 
             val categoryId = jsonText(item, "category_id").orEmpty()
-            // A restricted category stays hidden even when its channel name looks harmless.
-            if (categoryId.isNotBlank() && categoryId in restrictedCategoryIds) continue
-
             // Keep every stream with a usable category label. Providers sometimes
             // return a stream category ID that is absent from get_live_categories.
             val group = categoryNames[categoryId]
                 ?: jsonText(item, "category_name")
                 ?: categoryId.takeIf { it.isNotBlank() }?.let { "Diğer ($it)" }
                 ?: "Diğer"
-
-            // Keep the existing adult-labelled channel/category exclusion.
-            if (isRestricted(name, group, name)) continue
 
             val extension = jsonText(item, "container_extension")
                 ?.lowercase()
@@ -614,8 +594,6 @@ class KayraLive(private val context: Context) : MainAPI() {
                     val tvgName = attribute(info, "tvg-name").orEmpty()
                     val channelName = displayName.ifBlank { tvgName }.ifBlank { "Canlı Kanal" }
                     val group = currentGroup.ifBlank { "Diğer" }
-
-                    if (isRestricted(channelName, group, tvgName)) continue
 
                     val logo = attribute(info, "tvg-logo")
                         ?.let { safeHttpsUrl(it) }
