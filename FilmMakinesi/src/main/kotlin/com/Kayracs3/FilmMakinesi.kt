@@ -5,6 +5,7 @@ import android.util.Log
 import com.lagradost.cloudstream3.*
 import com.lagradost.cloudstream3.LoadResponse.Companion.addActors
 import com.lagradost.cloudstream3.LoadResponse.Companion.addTrailer
+import com.lagradost.cloudstream3.network.CloudflareKiller
 import com.lagradost.cloudstream3.utils.ExtractorApi
 import com.lagradost.cloudstream3.utils.ExtractorLink
 import com.lagradost.cloudstream3.utils.ExtractorLinkType
@@ -36,15 +37,28 @@ class FilmMakinesi : MainAPI() {
         TvType.TvSeries,
     )
 
+    // Cloudflare korumasını aşmak için her app.get çağrısında kullanılacak.
+    private val cfInterceptor by lazy { CloudflareKiller() }
+
+    // Gerçekçi, tam browser header seti. Sahte Chrome/150 yerine Chrome/131
+    // ve modern Sec-Fetch-* / Sec-CH-UA-* header'ları eklendi.
     private val requestHeaders = mapOf(
         "User-Agent" to USER_AGENT,
         "Accept" to "text/html,application/xhtml+xml,application/xml;q=0.9,image/avif,image/webp,*/*;q=0.8",
         "Accept-Language" to "tr-TR,tr;q=0.9,en-US;q=0.8,en;q=0.7",
+        "Accept-Encoding" to "gzip, deflate, br",
         "Referer" to "$mainUrl/",
+        "Sec-Fetch-Dest" to "document",
+        "Sec-Fetch-Mode" to "navigate",
+        "Sec-Fetch-Site" to "none",
+        "Sec-Fetch-User" to "?1",
+        "Upgrade-Insecure-Requests" to "1",
+        "Sec-CH-UA" to "\"Chromium\";v=\"131\", \"Not_A Brand\";v=\"24\", \"Google Chrome\";v=\"131\"",
+        "Sec-CH-UA-Mobile" to "?0",
+        "Sec-CH-UA-Platform" to "\"Windows\"",
+        "Cache-Control" to "max-age=0",
     )
 
-    // AVIF çıkarıldı: Cloudstream'in görsel yükleyicisi (Coil) AVIF'i
-    // her Android sürümünde decode edemiyor, bu da afişlerin görünmemesine yol açıyor.
     private val posterHeaders = requestHeaders + (
         "Accept" to "image/webp,image/jpeg,image/png,image/*;q=0.8,*/*;q=0.5"
     )
@@ -54,65 +68,58 @@ class FilmMakinesi : MainAPI() {
         "$mainUrl/filmler-fmuyqb/" to "Son Filmler",
         "$mainUrl/yabanci-dizi-izle-2/" to "Son Diziler",
         "$mainUrl/kesfet/" to "Keşfet",
-
         "$mainUrl/tur/aksiyon-fm1/film/" to "Aksiyon Filmleri",
         "$mainUrl/tur/aile-fm2/film/" to "Aile Filmleri",
         "$mainUrl/tur/animasyon-fm2/film/" to "Animasyon Filmleri",
-        "$mainUrl/tur/bilim-kurgu-fm3/film/" to "Bilim Kurgu Filmleri",    
+        "$mainUrl/tur/bilim-kurgu-fm3/film/" to "Bilim Kurgu Filmleri",
         "$mainUrl/tur/fantastik-fm1/film/" to "Fantastik Filmleri",
         "$mainUrl/tur/gerilim-fm1/film/" to "Gerilim Filmleri",
         "$mainUrl/tur/gizem/film/" to "Gizem Filmleri",
         "$mainUrl/tur/komedi-fm1/film/" to "Komedi Filmleri",
         "$mainUrl/tur/korku-fm2/film/" to "Korku Filmleri",
-        "$mainUrl/tur/macera-fm1/film/" to "Macera Filmleri",       
+        "$mainUrl/tur/macera-fm1/film/" to "Macera Filmleri",
         "$mainUrl/tur/romantik-fm1/film/" to "Romantik Filmleri",
-    
         "$mainUrl/tur/aksiyon-fm1/dizi/" to "Aksiyon Dizileri",
         "$mainUrl/tur/animasyon-fm7/dizi/" to "Animasyon Dizileri",
-        "$mainUrl/tur/bilim-kurgu-fm3/dizi/" to "Bilim Kurgu Dizileri",      
+        "$mainUrl/tur/bilim-kurgu-fm3/dizi/" to "Bilim Kurgu Dizileri",
         "$mainUrl/tur/korku-fm2/dizi/" to "Korku Dizileri",
-        "$mainUrl/tur/macera-fm1/dizi/" to "Macera Dizileri",        
+        "$mainUrl/tur/macera-fm1/dizi/" to "Macera Dizileri",
         "$mainUrl/tur/romantik-fm1/dizi/" to "Romantik Dizileri",
-
         "$mainUrl/yil/2026-fmfbkb/film/" to "2026 Filmleri",
         "$mainUrl/yil/2026-fmfbkb/dizi/" to "2026 Dizileri",
         "$mainUrl/yil/2025-fm4/film/" to "2025 Filmleri",
         "$mainUrl/yil/2025-fm4/dizi/" to "2025 Dizileri",
-
         "$mainUrl/ulke/turkiye-fm4/" to "Yerli İçerikler",
         "$mainUrl/film-izle/olmeden-izlenmesi-gerekenler-fm1/" to "Ölmeden İzle",
         "$mainUrl/seri-filmler-izle-1/" to "Seri Filmler",
+    )
+
+    // Cloudflare interceptor'lı merkezi app.get sarmalayıcı.
+    private suspend fun cfGet(
+        url: String,
+        headers: Map<String, String> = requestHeaders,
+        referer: String? = "$mainUrl/",
+        allowRedirects: Boolean = true,
+    ) = app.get(
+        url,
+        headers = headers,
+        referer = referer,
+        allowRedirects = allowRedirects,
+        interceptor = cfInterceptor,
     )
 
     override suspend fun getMainPage(
         page: Int,
         request: MainPageRequest,
     ): HomePageResponse {
-        val baseUrl = request.data.ifBlank {
-            "$mainUrl/"
-        }
-
+        val baseUrl = request.data.ifBlank { "$mainUrl/" }
         val url = pageUrl(baseUrl, page)
 
         val response = runCatching {
-            app.get(
-                url,
-                headers = requestHeaders,
-                referer = "$mainUrl/",
-                allowRedirects = true,
-            )
+            cfGet(url)
         }.getOrElse {
-            Log.e(
-                "FILMMAKINESI",
-                "Liste açılamadı: $url",
-                it,
-            )
-
-            return newHomePageResponse(
-                request.name,
-                emptyList(),
-                false,
-            )
+            Log.e("FILMMAKINESI", "Liste açılamadı: $url", it)
+            return newHomePageResponse(request.name, emptyList(), false)
         }
 
         var document = response.document
@@ -123,45 +130,23 @@ class FilmMakinesi : MainAPI() {
             "GET $url -> HTTP ${response.code}, anchors=${document.select("a[href]").size}, sonuç=${results.size}",
         )
 
-        // Eski kategori URL'lerindeki fm kodları değiştiğinde,
-        // ana sayfadaki güncel bağlantıyı bulup aynı kategoriyi yeniden dener.
         if (results.isEmpty()) {
-            val homeDocument = if (
-                url.trimEnd('/') == mainUrl.trimEnd('/')
-            ) {
+            val homeDocument = if (url.trimEnd('/') == mainUrl.trimEnd('/')) {
                 document
             } else {
-                runCatching {
-                    app.get(
-                        "$mainUrl/",
-                        headers = requestHeaders,
-                        referer = "$mainUrl/",
-                        allowRedirects = true,
-                    ).document
-                }.getOrNull()
+                runCatching { cfGet("$mainUrl/").document }.getOrNull()
             }
 
-            val currentUrl = homeDocument?.let {
-                resolveCurrentMainPageUrl(it, baseUrl)
-            }
+            val currentUrl = homeDocument?.let { resolveCurrentMainPageUrl(it, baseUrl) }
 
-            if (
-                currentUrl != null &&
-                currentUrl != url
-            ) {
+            if (currentUrl != null && currentUrl != url) {
                 val currentResponse = runCatching {
-                    app.get(
-                        pageUrl(currentUrl, page),
-                        headers = requestHeaders,
-                        referer = "$mainUrl/",
-                        allowRedirects = true,
-                    )
+                    cfGet(pageUrl(currentUrl, page))
                 }.getOrNull()
 
                 if (currentResponse != null) {
                     document = currentResponse.document
                     results = parseListPage(document)
-
                     Log.d(
                         "FILMMAKINESI",
                         "Güncel kategori yolu: $currentUrl -> HTTP ${currentResponse.code}, sonuç=${results.size}",
@@ -170,11 +155,7 @@ class FilmMakinesi : MainAPI() {
             }
         }
 
-        // Ana sayfanın kartları boş dönerse güncel film ve dizi listelerini birlikte kullan.
-        if (
-            results.isEmpty() &&
-            baseUrl.trimEnd('/') == mainUrl.trimEnd('/')
-        ) {
+        if (results.isEmpty() && baseUrl.trimEnd('/') == mainUrl.trimEnd('/')) {
             val fallbackUrls = listOf(
                 "$mainUrl/filmler-fmuyqb/",
                 "$mainUrl/yabanci-dizi-izle-2/",
@@ -183,14 +164,8 @@ class FilmMakinesi : MainAPI() {
 
             for (fallbackUrl in fallbackUrls) {
                 val fallbackDocument = runCatching {
-                    app.get(
-                        fallbackUrl,
-                        headers = requestHeaders,
-                        referer = "$mainUrl/",
-                        allowRedirects = true,
-                    ).document
+                    cfGet(fallbackUrl).document
                 }.getOrNull() ?: continue
-
                 fallbackResults.addAll(parseListPage(fallbackDocument))
             }
 
@@ -200,244 +175,121 @@ class FilmMakinesi : MainAPI() {
         }
 
         val hasNext =
-            hasNextPage(
-                document,
-                page,
-            ) ||
-                (
-                    results.isNotEmpty() &&
-                        results.size >= 15
-                    )
+            hasNextPage(document, page) ||
+                (results.isNotEmpty() && results.size >= 15)
 
-        Log.d(
-            "FILMMAKINESI",
-            "${request.name} / sayfa $page -> ${results.size} sonuç",
-        )
+        Log.d("FILMMAKINESI", "${request.name} / sayfa $page -> ${results.size} sonuç")
 
-        return newHomePageResponse(
-            request.name,
-            results,
-            hasNext = hasNext,
-        )
+        return newHomePageResponse(request.name, results, hasNext = hasNext)
     }
 
     private fun resolveCurrentMainPageUrl(
         homeDocument: Document,
         requestedUrl: String,
     ): String? {
-        val requestedPath = normalizeMainPagePath(requestedUrl)
-            ?: return null
-
-        if (requestedPath.isBlank()) {
-            return null
-        }
+        val requestedPath = normalizeMainPagePath(requestedUrl) ?: return null
+        if (requestedPath.isBlank()) return null
 
         return homeDocument
             .select("a[href]")
-            .mapNotNull { anchor ->
-                fixUrlNull(anchor.attr("href"))
-            }
-            .firstOrNull { candidate ->
-                normalizeMainPagePath(candidate) == requestedPath
-            }
+            .mapNotNull { anchor -> fixUrlNull(anchor.attr("href")) }
+            .firstOrNull { candidate -> normalizeMainPagePath(candidate) == requestedPath }
     }
 
-    private fun normalizeMainPagePath(
-        url: String,
-    ): String? {
-        val uri = runCatching {
-            URI(url)
-        }.getOrNull() ?: return null
-
-        if (!uri.host.orEmpty().contains("filmmakinesi.to", true)) {
-            return null
-        }
+    private fun normalizeMainPagePath(url: String): String? {
+        val uri = runCatching { URI(url) }.getOrNull() ?: return null
+        if (!uri.host.orEmpty().contains("filmmakinesi.to", true)) return null
 
         return uri.path.orEmpty()
-            .replace(
-                Regex("-fm[a-z0-9]+(?=/|$)", RegexOption.IGNORE_CASE),
-                "",
-            )
-            .replace(
-                Regex("-\\d+(?=/|$)"),
-                "",
-            )
-            .replace(
-                Regex("/+"),
-                "/",
-            )
+            .replace(Regex("-fm[a-z0-9]+(?=/|$)", RegexOption.IGNORE_CASE), "")
+            .replace(Regex("-\\d+(?=/|$)"), "")
+            .replace(Regex("/+"), "/")
             .trimEnd('/')
     }
 
-    private fun pageUrl(
-        baseUrl: String,
-        page: Int,
-    ): String {
-        if (page <= 1) {
-            return baseUrl
-        }
-
+    private fun pageUrl(baseUrl: String, page: Int): String {
+        if (page <= 1) return baseUrl
         return "${baseUrl.trimEnd('/')}/sayfa/$page/"
     }
 
-    private fun alternatePageUrl(
-        baseUrl: String,
-        page: Int,
-    ): String? {
+    private fun alternatePageUrl(baseUrl: String, page: Int): String? {
         val value = baseUrl.trimEnd('/')
-
-        if (
-            value.matches(
-                Regex(
-                    ".*/(?:filmler|yabanci-dizi-izle)-\\d+$"
-                )
-            )
-        ) {
-            return value.replace(
-                Regex("-(\\d+)$"),
-                "-$page",
-            ) + "/"
+        if (value.matches(Regex(".*/(?:filmler|yabanci-dizi-izle)-\\d+$"))) {
+            return value.replace(Regex("-(\\d+)$"), "-$page") + "/"
         }
-
         return null
     }
 
-    private fun contentHref(
-        anchor: Element,
-    ): String? {
+    private fun contentHref(anchor: Element): String? {
         val attributes = listOf(
-            "href",
-            "data-href",
-            "data-url",
-            "data-link",
-            "data-permalink",
-            "data-original-url",
+            "href", "data-href", "data-url", "data-link",
+            "data-permalink", "data-original-url",
         )
 
         var current: Element? = anchor
-
         repeat(4) {
             val element = current ?: return@repeat
-
             for (attribute in attributes) {
                 val raw = element.attr(attribute).trim()
                 if (raw.isBlank()) continue
-
                 val resolved = fixUrlNull(raw) ?: continue
-                if (isContentDetailUrl(resolved)) {
-                    return resolved
-                }
+                if (isContentDetailUrl(resolved)) return resolved
             }
-
             current = element.parent()
         }
-
         return null
     }
 
-    private fun parseListPage(
-        document: Document,
-    ): List<SearchResponse> {
+    private fun parseListPage(document: Document): List<SearchResponse> {
         val anchors = document.select("a[href]")
         var detailLinks = 0
         var posterCount = 0
 
         val parsed = anchors.mapNotNull { anchor ->
+            val href = contentHref(anchor) ?: return@mapNotNull null
+            detailLinks++
 
-                val href = contentHref(anchor)
-                    ?: return@mapNotNull null
-                detailLinks++
+            val card = findCard(anchor)
+            val image = findPosterImage(anchor, card)
+            val poster = image?.let(::posterUrlOf) ?: findPosterUrl(anchor, card)
+            if (!poster.isNullOrBlank()) posterCount++
 
-                val card = findCard(anchor)
-                val image = findPosterImage(
-                    anchor,
-                    card,
-                )
-                val poster = image?.let(::posterUrlOf)
-                    ?: findPosterUrl(anchor, card)
-                if (!poster.isNullOrBlank()) posterCount++
+            Log.d("FILMMAKINESI", "POSTER href=$href -> poster=$poster")
 
-                // Debug: poster URL'lerini görmek için.
-                // Sorun çözüldükten sonra bu log satırı kaldırılabilir.
-                Log.d(
-                    "FILMMAKINESI",
-                    "POSTER href=$href -> poster=$poster",
-                )
+            val cardText = (anchor.text() + " " + card?.text().orEmpty())
+                .replace(Regex("\\s+"), " ")
+                .trim()
 
-                val cardText = (
-                    anchor.text() + " " +
-                        card?.text().orEmpty()
-                    )
-                    .replace(
-                        Regex("\\s+"),
-                        " ",
-                    )
-                    .trim()
+            val title = firstNonBlank(
+                anchor.attr("title"),
+                image?.attr("alt"),
+                card?.selectFirst("h2,h3,h4,.title,.film-title,.dizi-title")?.text(),
+                cleanCardTitle(anchor.text()),
+                slugToTitle(href),
+            ) ?: return@mapNotNull null
 
-                val title = firstNonBlank(
-                    anchor.attr("title"),
-                    image?.attr("alt"),
-                    card?.selectFirst(
-                        "h2,h3,h4,.title,.film-title,.dizi-title"
-                    )?.text(),
-                    cleanCardTitle(anchor.text()),
-                    slugToTitle(href),
-                ) ?: return@mapNotNull null
+            val durationMinutes = extractDurationMinutes(cardText)
 
-                val durationMinutes =
-                    extractDurationMinutes(
-                        cardText
-                    )
+            if (isTrailerCandidate(href, title, cardText, durationMinutes)) {
+                return@mapNotNull null
+            }
 
-                if (
-                    isTrailerCandidate(
-                        href,
-                        title,
-                        cardText,
-                        durationMinutes,
-                    )
-                ) {
-                    return@mapNotNull null
+            val score = extractRating(cardText)
+
+            if (href.contains("/dizi/", ignoreCase = true)) {
+                newTvSeriesSearchResponse(title, href, TvType.TvSeries) {
+                    posterUrl = poster
+                    posterHeaders = this@FilmMakinesi.posterHeaders
+                    score?.let { this.score = Score.from10(it) }
                 }
-
-                val score =
-                    extractRating(cardText)
-
-                if (
-                    href.contains(
-                        "/dizi/",
-                        ignoreCase = true,
-                    )
-                ) {
-                    newTvSeriesSearchResponse(
-                        title,
-                        href,
-                        TvType.TvSeries,
-                    ) {
-                        posterUrl = poster
-                        posterHeaders = this@FilmMakinesi.posterHeaders
-
-                        score?.let {
-                            this.score =
-                                Score.from10(it)
-                        }
-                    }
-                } else {
-                    newMovieSearchResponse(
-                        title,
-                        href,
-                        TvType.Movie,
-                    ) {
-                        posterUrl = poster
-                        posterHeaders = this@FilmMakinesi.posterHeaders
-
-                        score?.let {
-                            this.score =
-                                Score.from10(it)
-                        }
-                    }
+            } else {
+                newMovieSearchResponse(title, href, TvType.Movie) {
+                    posterUrl = poster
+                    posterHeaders = this@FilmMakinesi.posterHeaders
+                    score?.let { this.score = Score.from10(it) }
                 }
             }
+        }
 
         val unique = parsed.distinctBy { it.url }
         Log.d(
@@ -447,24 +299,16 @@ class FilmMakinesi : MainAPI() {
         return unique
     }
 
-    private fun findCard(
-        anchor: Element,
-    ): Element? {
+    private fun findCard(anchor: Element): Element? {
         val posterSelector =
             "img,source,[data-poster],[data-image],[data-src],[data-background],[style*=background]"
 
-        if (anchor.selectFirst(posterSelector) != null) {
-            return anchor
-        }
+        if (anchor.selectFirst(posterSelector) != null) return anchor
 
         var current: Element? = anchor
-
         repeat(7) {
             current = current?.parent()
-
-            val parent =
-                current ?: return null
-
+            val parent = current ?: return null
             if (
                 parent.selectFirst(posterSelector) != null &&
                 parent.selectFirst("a[href]") != null
@@ -472,41 +316,22 @@ class FilmMakinesi : MainAPI() {
                 return parent
             }
         }
-
         return null
     }
 
-    private fun findPosterImage(
-        anchor: Element,
-        card: Element?,
-    ): Element? {
+    private fun findPosterImage(anchor: Element, card: Element?): Element? {
         val candidates = ArrayList<Element>()
         candidates.addAll(anchor.select("img,source"))
-        if (card != null) {
-            candidates.addAll(card.select("img,source"))
-        }
-
-        return candidates
-            .distinct()
-            .firstOrNull { image ->
-                imageSource(image) != null
-            }
+        if (card != null) candidates.addAll(card.select("img,source"))
+        return candidates.distinct().firstOrNull { imageSource(it) != null }
     }
 
-    private fun posterUrlOf(
-        image: Element,
-    ): String? {
-        return imageSource(image)
-    }
+    private fun posterUrlOf(image: Element): String? = imageSource(image)
 
-    private fun findPosterUrl(
-        anchor: Element,
-        card: Element?,
-    ): String? {
+    private fun findPosterUrl(anchor: Element, card: Element?): String? {
         val candidates = ArrayList<Element>()
         candidates.add(anchor)
         if (card != null) candidates.add(card)
-
         candidates.addAll(
             anchor.select("img,source,[data-poster],[data-image],[data-src],[data-background],[style]")
         )
@@ -515,44 +340,23 @@ class FilmMakinesi : MainAPI() {
                 card.select("img,source,[data-poster],[data-image],[data-src],[data-background],[style]")
             )
         }
-
-        return candidates
-            .distinct()
-            .firstNotNullOfOrNull(::imageSource)
+        return candidates.distinct().firstNotNullOfOrNull(::imageSource)
     }
 
-    private fun imageSource(
-        element: Element,
-    ): String? {
-        // Bazı temalar lazy-load için ek attribute'lar kullanır.
+    private fun imageSource(element: Element): String? {
         val attributes = listOf(
-            "data-src",
-            "data-lazy-src",
-            "data-lazy-image",
-            "data-img",
-            "data-image-src",
-            "data-original",
-            "data-original-src",
-            "data-src-url",
-            "data-image",
-            "data-poster",
-            "data-background",
-            "data-lazy",
-            "data-srcset",
-            "srcset",
-            "src",
+            "data-src", "data-lazy-src", "data-lazy-image", "data-img",
+            "data-image-src", "data-original", "data-original-src",
+            "data-src-url", "data-image", "data-poster", "data-background",
+            "data-lazy", "data-srcset", "srcset", "src",
         )
 
         for (attribute in attributes) {
             val raw = element.attr(attribute).trim()
             if (raw.isBlank()) continue
 
-            val values = if (
-                attribute.contains("srcset", ignoreCase = true)
-            ) {
-                raw.split(",")
-                    .map { it.trim().substringBefore(" ").trim() }
-                    .asReversed()
+            val values = if (attribute.contains("srcset", ignoreCase = true)) {
+                raw.split(",").map { it.trim().substringBefore(" ").trim() }.asReversed()
             } else {
                 listOf(raw)
             }
@@ -560,9 +364,7 @@ class FilmMakinesi : MainAPI() {
             for (value in values) {
                 if (value.isBlank() || isBadImage(value)) continue
                 val resolved = fixUrlNull(value)
-                if (!resolved.isNullOrBlank() && !isBadImage(resolved)) {
-                    return resolved
-                }
+                if (!resolved.isNullOrBlank() && !isBadImage(resolved)) return resolved
             }
         }
 
@@ -575,18 +377,11 @@ class FilmMakinesi : MainAPI() {
         if (!background.isNullOrBlank() && !isBadImage(background)) {
             return fixUrlNull(background)
         }
-
         return null
     }
 
-    // Daha az agresif filtre: sadece gerçekten anlamsız görselleri eler.
-    // Önceden "logo", "default", "placeholder" gibi kelimeler içeren geçerli
-    // poster URL'lerini de yanlışlıkla eliyordu.
-    private fun isBadImage(
-        url: String,
-    ): Boolean {
+    private fun isBadImage(url: String): Boolean {
         val value = url.lowercase()
-
         return value.isBlank() ||
             value.startsWith("data:") ||
             value.contains("/placeholder") ||
@@ -611,9 +406,11 @@ class FilmMakinesi : MainAPI() {
         val words = q.split(' ').filterNot { it in ignored || year.matches(it) }
         if (words.isEmpty()) return q == t
         val titleWords = t.split(' ').toSet()
-        val numberWords = mapOf("0" to "zero", "1" to "one", "2" to "two", "3" to "three",
-            "4" to "four", "5" to "five", "6" to "six", "7" to "seven", "8" to "eight",
-            "9" to "nine", "10" to "ten")
+        val numberWords = mapOf(
+            "0" to "zero", "1" to "one", "2" to "two", "3" to "three",
+            "4" to "four", "5" to "five", "6" to "six", "7" to "seven",
+            "8" to "eight", "9" to "nine", "10" to "ten",
+        )
         return words.all { word ->
             val mapped = numberWords[word]
             titleWords.any { candidate ->
@@ -625,20 +422,11 @@ class FilmMakinesi : MainAPI() {
         }
     }
 
-    override suspend fun search(
-        query: String,
-    ): List<SearchResponse> {
+    override suspend fun search(query: String): List<SearchResponse> {
         val q = query.trim()
+        if (q.length < 2) return emptyList()
 
-        if (q.length < 2) {
-            return emptyList()
-        }
-
-        val encoded = URLEncoder.encode(
-            q,
-            "UTF-8",
-        )
-
+        val encoded = URLEncoder.encode(q, "UTF-8")
         val urls = listOf(
             "$mainUrl/?s=$encoded",
             "$mainUrl/?search=$encoded",
@@ -650,571 +438,221 @@ class FilmMakinesi : MainAPI() {
 
         for (url in urls) {
             val results = runCatching {
-                app.get(
-                    url,
-                    headers = requestHeaders,
-                    referer = "$mainUrl/",
-                    allowRedirects = true,
-                ).document
-            }
-                .getOrNull()
+                cfGet(url).document
+            }.getOrNull()
                 ?.let(::parseListPage)
                 .orEmpty()
                 .filter { matchesSearchQuery(q, it.name) }
 
-            if (results.isNotEmpty()) {
-                return results
-            }
+            if (results.isNotEmpty()) return results
         }
-
         return emptyList()
     }
 
-    override suspend fun quickSearch(
-        query: String,
-    ): List<SearchResponse> {
-        return search(query)
-    }
+    override suspend fun quickSearch(query: String): List<SearchResponse> = search(query)
 
-    override suspend fun load(
-        url: String,
-    ): LoadResponse? {
+    override suspend fun load(url: String): LoadResponse? {
         val normalized = fixUrl(url)
-
         val document = runCatching {
-            app.get(
-                normalized,
-                headers = requestHeaders,
-            ).document
+            cfGet(normalized).document
         }.getOrNull() ?: return null
 
-        val pageText = document.text()
-            .replace(
-                Regex("\\s+"),
-                " ",
-            )
-            .trim()
-
-        val isSeries =
-            normalized.contains(
-                "/dizi/",
-                ignoreCase = true,
-            )
+        val pageText = document.text().replace(Regex("\\s+"), " ").trim()
+        val isSeries = normalized.contains("/dizi/", ignoreCase = true)
 
         val title = firstNonBlank(
             document.selectFirst("h1")?.text(),
-            document.selectFirst(
-                "meta[property='og:title']"
-            )?.attr("content"),
+            document.selectFirst("meta[property='og:title']")?.attr("content"),
             document.title(),
-        )
-            ?.cleanDetailTitle()
-            ?: return null
+        )?.cleanDetailTitle() ?: return null
 
         val poster = firstNonBlank(
-            document.selectFirst(
-                "meta[property='og:image']"
-            )?.attr("content"),
-            document.selectFirst(
-                "meta[name='twitter:image']"
-            )?.attr("content"),
+            document.selectFirst("meta[property='og:image']")?.attr("content"),
+            document.selectFirst("meta[name='twitter:image']")?.attr("content"),
             document.select("img[alt]")
-                .firstOrNull {
-                    it.attr("alt").contains(
-                        title,
-                        ignoreCase = true,
-                    )
-                }
-                ?.let {
-                    posterUrlOf(it)
-                },
-            document.selectFirst("img")
-                ?.let {
-                    posterUrlOf(it)
-                },
+                .firstOrNull { it.attr("alt").contains(title, ignoreCase = true) }
+                ?.let { posterUrlOf(it) },
+            document.selectFirst("img")?.let { posterUrlOf(it) },
         )?.let(::fixUrlNull)
 
-        val originalTitle =
-            document.selectFirst("h2,h3")
-                ?.text()
-                ?.trim()
-                ?.takeIf {
-                    it.isNotBlank() &&
-                        !it.equals(
-                            title,
-                            true,
-                        )
-                }
+        val originalTitle = document.selectFirst("h2,h3")
+            ?.text()?.trim()
+            ?.takeIf { it.isNotBlank() && !it.equals(title, true) }
 
         val description = firstNonBlank(
-            document.selectFirst(
-                "meta[name='description']"
-            )?.attr("content"),
-            document.selectFirst(
-                ".description"
-            )?.text(),
-            document.selectFirst(
-                ".aciklama"
-            )?.text(),
-            document.selectFirst(
-                ".plot"
-            )?.text(),
+            document.selectFirst("meta[name='description']")?.attr("content"),
+            document.selectFirst(".description")?.text(),
+            document.selectFirst(".aciklama")?.text(),
+            document.selectFirst(".plot")?.text(),
         )?.trim()
 
-        val year =
-            extractYear(pageText)
-
-        val score =
-            extractRating(pageText)
-
-        val genres =
-            extractGenres(document)
-
-        val actors =
-            extractActors(document)
-
-        val trailer =
-            findTrailer(document)
+        val year = extractYear(pageText)
+        val score = extractRating(pageText)
+        val genres = extractGenres(document)
+        val actors = extractActors(document)
+        val trailer = findTrailer(document)
 
         if (isSeries) {
-            val episodes =
-                extractEpisodes(
-                    document,
-                    poster,
-                )
-
-            return newTvSeriesLoadResponse(
-                title,
-                normalized,
-                TvType.TvSeries,
-                episodes,
-            ) {
+            val episodes = extractEpisodes(document, poster)
+            return newTvSeriesLoadResponse(title, normalized, TvType.TvSeries, episodes) {
                 posterUrl = poster
                 posterHeaders = this@FilmMakinesi.posterHeaders
-
-                plot = buildPlot(
-                    originalTitle,
-                    description,
-                )
-
+                plot = buildPlot(originalTitle, description)
                 this.year = year
                 this.tags = genres
-
-                score?.let {
-                    this.score =
-                        Score.from10(it)
-                }
-
+                score?.let { this.score = Score.from10(it) }
                 addActors(actors)
-
-                trailer?.let {
-                    addTrailer(it)
-                }
+                trailer?.let { addTrailer(it) }
             }
         }
 
-        return newMovieLoadResponse(
-            title,
-            normalized,
-            TvType.Movie,
-            normalized,
-        ) {
+        return newMovieLoadResponse(title, normalized, TvType.Movie, normalized) {
             posterUrl = poster
             posterHeaders = this@FilmMakinesi.posterHeaders
-
-            plot = buildPlot(
-                originalTitle,
-                description,
-            )
-
+            plot = buildPlot(originalTitle, description)
             this.year = year
             this.tags = genres
-
-            score?.let {
-                this.score =
-                    Score.from10(it)
-            }
-
+            score?.let { this.score = Score.from10(it) }
             addActors(actors)
-
-            trailer?.let {
-                addTrailer(it)
-            }
+            trailer?.let { addTrailer(it) }
         }
     }
 
-    private fun buildPlot(
-        originalTitle: String?,
-        description: String?,
-    ): String? {
-        return if (
-            !originalTitle.isNullOrBlank() &&
-            !description.isNullOrBlank()
-        ) {
+    private fun buildPlot(originalTitle: String?, description: String?): String? {
+        return if (!originalTitle.isNullOrBlank() && !description.isNullOrBlank()) {
             "$originalTitle\n\n$description"
         } else {
             originalTitle ?: description
         }
     }
 
-    private fun extractGenres(
-        document: Document,
-    ): List<String> {
+    private fun extractGenres(document: Document): List<String> {
         val known = setOf(
-            "Aksiyon",
-            "Aile",
-            "Animasyon",
-            "Belgesel",
-            "Biyografi",
-            "Bilim Kurgu",
-            "Dram",
-            "Fantastik",
-            "Gerilim",
-            "Gizem",
-            "Komedi",
-            "Korku",
-            "Macera",
-            "Müzik",
-            "Polisiye",
-            "Romantik",
-            "Savaş",
-            "Spor",
-            "Tarih",
-            "Western",
+            "Aksiyon", "Aile", "Animasyon", "Belgesel", "Biyografi",
+            "Bilim Kurgu", "Dram", "Fantastik", "Gerilim", "Gizem",
+            "Komedi", "Korku", "Macera", "Müzik", "Polisiye",
+            "Romantik", "Savaş", "Spor", "Tarih", "Western",
         )
-
         return document.select("a[href]")
-            .map {
-                it.text().trim()
-            }
-            .filter {
-                it in known
-            }
+            .map { it.text().trim() }
+            .filter { it in known }
             .distinct()
     }
 
-    private fun extractActors(
-        document: Document,
-    ): List<Actor>? {
-        val linked =
-            document.select(
-                "a[href*='/oyuncu/'], a[href*='/oyuncular/']"
-            )
-                .map {
-                    it.text().trim()
-                }
-                .filter {
-                    it.isNotBlank()
-                }
-                .distinctBy {
-                    it.lowercase()
-                }
-                .map {
-                    Actor(it)
-                }
+    private fun extractActors(document: Document): List<Actor>? {
+        val linked = document.select("a[href*='/oyuncu/'], a[href*='/oyuncular/']")
+            .map { it.text().trim() }
+            .filter { it.isNotBlank() }
+            .distinctBy { it.lowercase() }
+            .map { Actor(it) }
 
-        if (
-            linked.isNotEmpty()
-        ) {
-            return linked
-        }
+        if (linked.isNotEmpty()) return linked
 
-        val heading =
-            document.select(
-                "h2,h3,h4,strong,span,div"
-            )
-                .firstOrNull {
-                    it.text().trim()
-                        .equals(
-                            "Oyuncular",
-                            ignoreCase = true,
-                        )
-                }
-                ?: return null
+        val heading = document.select("h2,h3,h4,strong,span,div")
+            .firstOrNull { it.text().trim().equals("Oyuncular", ignoreCase = true) }
+            ?: return null
 
-        val parentText =
-            heading.parent()
-                ?.text()
-                .orEmpty()
+        val parentText = heading.parent()?.text().orEmpty()
+        if (parentText.isBlank()) return null
 
-        if (
-            parentText.isBlank()
-        ) {
-            return null
-        }
-
-        return parentText
-            .substringAfter(
-                "Oyuncular",
-                "",
-            )
-            .split(
-                ",",
-                "•",
-                "|",
-            )
-            .map {
-                it.trim()
-            }
-            .filter {
-                it.length in 2..60
-            }
-            .filterNot {
-                it.contains(
-                    "Tüm Kadroyu",
-                    true,
-                )
-            }
-            .distinctBy {
-                it.lowercase()
-            }
-            .map {
-                Actor(it)
-            }
-            .takeIf {
-                it.isNotEmpty()
-            }
+        return parentText.substringAfter("Oyuncular", "")
+            .split(",", "•", "|")
+            .map { it.trim() }
+            .filter { it.length in 2..60 }
+            .filterNot { it.contains("Tüm Kadroyu", true) }
+            .distinctBy { it.lowercase() }
+            .map { Actor(it) }
+            .takeIf { it.isNotEmpty() }
     }
 
-    private fun extractEpisodes(
-        document: Document,
-        poster: String?,
-    ): List<Episode> {
-        val result =
-            LinkedHashMap<String, Episode>()
+    private fun extractEpisodes(document: Document, poster: String?): List<Episode> {
+        val result = LinkedHashMap<String, Episode>()
+        document.select("a[href], a[data-href], a[data-url]").forEach { anchor ->
+            val href = fixUrlNull(
+                firstNonBlank(
+                    anchor.attr("href"),
+                    anchor.attr("data-href"),
+                    anchor.attr("data-url"),
+                )
+            ) ?: return@forEach
 
-        document
-            .select(
-                "a[href], a[data-href], a[data-url]"
-            )
-            .forEach { anchor ->
+            val text = listOf(
+                anchor.text(),
+                anchor.attr("title"),
+                anchor.attr("aria-label"),
+                anchor.parent()?.text().orEmpty(),
+            ).joinToString(" ").replace(Regex("\\s+"), " ").trim()
 
-                val href =
-                    fixUrlNull(
-                        firstNonBlank(
-                            anchor.attr("href"),
-                            anchor.attr("data-href"),
-                            anchor.attr("data-url"),
-                        )
-                    ) ?: return@forEach
+            val season = extractSeason(text, href) ?: return@forEach
+            val episode = extractEpisodeNumber(text, href) ?: return@forEach
 
-                val text =
-                    listOf(
-                        anchor.text(),
-                        anchor.attr("title"),
-                        anchor.attr("aria-label"),
-                        anchor.parent()
-                            ?.text()
-                            .orEmpty(),
-                    ).joinToString(" ")
-                        .replace(
-                            Regex("\\s+"),
-                            " ",
-                        )
-                        .trim()
+            if (
+                !text.contains("Bölüm", true) &&
+                !text.contains("Episode", true) &&
+                !href.contains("bolum", true) &&
+                !href.contains("episode", true)
+            ) return@forEach
 
-                val season =
-                    extractSeason(
-                        text,
-                        href,
-                    ) ?: return@forEach
+            if (!href.startsWith("$mainUrl/")) return@forEach
 
-                val episode =
-                    extractEpisodeNumber(
-                        text,
-                        href,
-                    ) ?: return@forEach
+            if (
+                isContentDetailUrl(href) &&
+                !href.contains("bolum", true) &&
+                !href.contains("episode", true)
+            ) return@forEach
 
-                if (
-                    !text.contains(
-                        "Bölüm",
-                        true,
-                    ) &&
-                    !text.contains(
-                        "Episode",
-                        true,
-                    ) &&
-                    !href.contains(
-                        "bolum",
-                        true,
-                    ) &&
-                    !href.contains(
-                        "episode",
-                        true,
-                    )
-                ) {
-                    return@forEach
-                }
+            val episodeName = cleanEpisodeName(text, season, episode)
 
-                if (
-                    !href.startsWith("$mainUrl/")
-                ) {
-                    return@forEach
-                }
-
-                if (
-                    isContentDetailUrl(href) &&
-                    !href.contains(
-                        "bolum",
-                        true,
-                    ) &&
-                    !href.contains(
-                        "episode",
-                        true,
-                    )
-                ) {
-                    return@forEach
-                }
-
-                val episodeName =
-                    cleanEpisodeName(
-                        text,
-                        season,
-                        episode,
-                    )
-
-                result[
-                    href.trimEnd('/')
-                ] = newEpisode(href) {
-                    name = episodeName
-                    this.season = season
-                    this.episode = episode
-                    posterUrl = poster
-                }
+            result[href.trimEnd('/')] = newEpisode(href) {
+                name = episodeName
+                this.season = season
+                this.episode = episode
+                posterUrl = poster
             }
+        }
 
         return result.values.sortedWith(
-            compareBy<Episode> {
-                it.season ?: Int.MAX_VALUE
-            }.thenBy {
-                it.episode ?: Int.MAX_VALUE
-            }
+            compareBy<Episode> { it.season ?: Int.MAX_VALUE }
+                .thenBy { it.episode ?: Int.MAX_VALUE }
         )
     }
 
-    private fun extractSeason(
-        text: String,
-        url: String,
-    ): Int? {
+    private fun extractSeason(text: String, url: String): Int? {
         val patterns = listOf(
-            Regex(
-                "(\\d+)\\s*[.]?\\s*Sezon",
-                RegexOption.IGNORE_CASE,
-            ),
-            Regex(
-                "sezon[- ]?(\\d+)",
-                RegexOption.IGNORE_CASE,
-            ),
-            Regex(
-                "/(?:s|season)[-_]?(\\d+)",
-                RegexOption.IGNORE_CASE,
-            ),
+            Regex("(\\d+)\\s*[.]?\\s*Sezon", RegexOption.IGNORE_CASE),
+            Regex("sezon[- ]?(\\d+)", RegexOption.IGNORE_CASE),
+            Regex("/(?:s|season)[-_]?(\\d+)", RegexOption.IGNORE_CASE),
         )
-
         for (pattern in patterns) {
-            pattern.find(text)
-                ?.groupValues
-                ?.getOrNull(1)
-                ?.toIntOrNull()
-                ?.let {
-                    return it
-                }
-
-            pattern.find(url)
-                ?.groupValues
-                ?.getOrNull(1)
-                ?.toIntOrNull()
-                ?.let {
-                    return it
-                }
+            pattern.find(text)?.groupValues?.getOrNull(1)?.toIntOrNull()?.let { return it }
+            pattern.find(url)?.groupValues?.getOrNull(1)?.toIntOrNull()?.let { return it }
         }
-
         return null
     }
 
-    private fun extractEpisodeNumber(
-        text: String,
-        url: String,
-    ): Int? {
+    private fun extractEpisodeNumber(text: String, url: String): Int? {
         val patterns = listOf(
-            Regex(
-                "(\\d+)\\s*[.]?\\s*Bölüm",
-                RegexOption.IGNORE_CASE,
-            ),
-            Regex(
-                "Episode\\s*(\\d+)",
-                RegexOption.IGNORE_CASE,
-            ),
-            Regex(
-                "bolum[- ]?(\\d+)",
-                RegexOption.IGNORE_CASE,
-            ),
-            Regex(
-                "/(?:e|episode)[-_]?(\\d+)",
-                RegexOption.IGNORE_CASE,
-            ),
+            Regex("(\\d+)\\s*[.]?\\s*Bölüm", RegexOption.IGNORE_CASE),
+            Regex("Episode\\s*(\\d+)", RegexOption.IGNORE_CASE),
+            Regex("bolum[- ]?(\\d+)", RegexOption.IGNORE_CASE),
+            Regex("/(?:e|episode)[-_]?(\\d+)", RegexOption.IGNORE_CASE),
         )
-
         for (pattern in patterns) {
-            pattern.find(text)
-                ?.groupValues
-                ?.getOrNull(1)
-                ?.toIntOrNull()
-                ?.let {
-                    return it
-                }
-
-            pattern.find(url)
-                ?.groupValues
-                ?.getOrNull(1)
-                ?.toIntOrNull()
-                ?.let {
-                    return it
-                }
+            pattern.find(text)?.groupValues?.getOrNull(1)?.toIntOrNull()?.let { return it }
+            pattern.find(url)?.groupValues?.getOrNull(1)?.toIntOrNull()?.let { return it }
         }
-
         return null
     }
 
-    private fun cleanEpisodeName(
-        text: String,
-        season: Int,
-        episode: Int,
-    ): String {
-        val cleaned =
-            text
-                .replace(
-                    Regex(
-                        "\\b(?:Yabancı|Yerli)\\s+Dizi\\b",
-                        RegexOption.IGNORE_CASE,
-                    ),
-                    "",
-                )
-                .replace(
-                    Regex(
-                        "\\b(?:İzle|Izle)\\b",
-                        RegexOption.IGNORE_CASE,
-                    ),
-                    "",
-                )
-                .replace(
-                    Regex("\\s+"),
-                    " ",
-                )
-                .trim(
-                    ' ',
-                    '-',
-                    '|',
-                    ':',
-                )
+    private fun cleanEpisodeName(text: String, season: Int, episode: Int): String {
+        val cleaned = text
+            .replace(Regex("\\b(?:Yabancı|Yerli)\\s+Dizi\\b", RegexOption.IGNORE_CASE), "")
+            .replace(Regex("\\b(?:İzle|Izle)\\b", RegexOption.IGNORE_CASE), "")
+            .replace(Regex("\\s+"), " ")
+            .trim(' ', '-', '|', ':')
 
-        return if (
-            cleaned.length > 2
-        ) {
-            cleaned.take(180)
-        } else {
-            "$season. Sezon $episode. Bölüm"
-        }
+        return if (cleaned.length > 2) cleaned.take(180)
+        else "$season. Sezon $episode. Bölüm"
     }
 
     override suspend fun loadLinks(
@@ -1223,604 +661,251 @@ class FilmMakinesi : MainAPI() {
         subtitleCallback: (SubtitleFile) -> Unit,
         callback: (ExtractorLink) -> Unit,
     ): Boolean {
+        Log.d("FILMMAKINESI", "loadLinks -> $data")
 
-        Log.d(
-            "FILMMAKINESI",
-            "loadLinks -> $data",
-        )
+        val response = runCatching { cfGet(data) }.getOrNull() ?: return false
+        val document = response.document
+        val html = normalizeText(response.text)
 
-        val response =
-            runCatching {
-                app.get(
-                    data,
-                    headers = requestHeaders,
-                )
-            }.getOrNull()
-                ?: return false
+        val candidates = LinkedHashMap<String, String>()
 
-        val document =
-            response.document
-
-        val html =
-            normalizeText(response.text)
-
-        val candidates =
-            LinkedHashMap<String, String>()
-
-        fun addCandidate(
-            raw: String?,
-            label: String,
-        ) {
-            val value =
-                raw
-                    ?.trim()
-                    ?.removeSurrounding("\"")
-                    ?.takeIf {
-                        it.isNotBlank()
-                    }
-                    ?: return
-
-            val fixed =
-                runCatching {
-                    fixUrlNull(value)
-                }.getOrNull()
-                    ?: return
-
-            if (
-                fixed.isBlank() ||
-                sameUrl(fixed, data)
-            ) {
-                return
-            }
-
-            if (
-                isTrailerCandidateUrl(fixed)
-            ) {
-                return
-            }
-
-            if (
-                !isUsefulPlayerUrl(fixed)
-            ) {
-                return
-            }
-
-            candidates[
-                fixed.substringBefore('#')
-            ] = label
+        fun addCandidate(raw: String?, label: String) {
+            val value = raw?.trim()?.removeSurrounding("\"")?.takeIf { it.isNotBlank() } ?: return
+            val fixed = runCatching { fixUrlNull(value) }.getOrNull() ?: return
+            if (fixed.isBlank() || sameUrl(fixed, data)) return
+            if (isTrailerCandidateUrl(fixed)) return
+            if (!isUsefulPlayerUrl(fixed)) return
+            candidates[fixed.substringBefore('#')] = label
         }
 
-        /*
-         * Tüm iframe'ler.
-         */
-        document
-            .select(
-                "iframe, embed"
-            )
-            .forEach { element ->
+        document.select("iframe, embed").forEach { element ->
+            if (isTrailerElement(element)) return@forEach
 
-                if (
-                    isTrailerElement(element)
-                ) {
-                    return@forEach
-                }
+            val marker = (
+                element.attr("title") + " " +
+                    element.attr("aria-label") + " " +
+                    element.attr("id") + " " +
+                    element.attr("name") + " " +
+                    element.classNames().joinToString(" ")
+            ).lowercase()
 
-                val marker =
-                    (
-                        element.attr("title") + " " +
-                            element.attr("aria-label") + " " +
-                            element.attr("id") + " " +
-                            element.attr("name") + " " +
-                            element.classNames()
-                                .joinToString(" ")
-                        )
-                        .lowercase()
-
-                val label =
-                    when {
-                        "rapid" in marker ->
-                            "FilmMakinesi • Rapid"
-
-                        "dublaj" in marker ->
-                            "FilmMakinesi • Dublaj"
-
-                        "altyaz" in marker ->
-                            "FilmMakinesi • Altyazı"
-
-                        else ->
-                            "FilmMakinesi • Player"
-                    }
-
-                listOf(
-                    "src",
-                    "data-src",
-                    "data-url",
-                    "data-iframe",
-                    "data-player",
-                    "data-embed",
-                    "data-video",
-                    "data-video-url",
-                    "data-embed-url",
-                ).forEach { attr ->
-
-                    val raw =
-                        element.attr(attr)
-
-                    if (
-                        raw.isBlank()
-                    ) {
-                        return@forEach
-                    }
-
-                    val decoded =
-                        normalizeText(raw)
-
-                    Regex(
-                        "https?://[^\\s\\\"'<>]+",
-                        RegexOption.IGNORE_CASE,
-                    )
-                        .findAll(decoded)
-                        .forEach { match ->
-                            addCandidate(
-                                match.value.trimEnd(
-                                    ')',
-                                    ']',
-                                    '}',
-                                    ';',
-                                    ',',
-                                ),
-                                label,
-                            )
-                        }
-
-                    if (
-                        decoded.startsWith("/")
-                    ) {
-                        addCandidate(
-                            decoded,
-                            label,
-                        )
-                    }
-                }
+            val label = when {
+                "rapid" in marker -> "FilmMakinesi • Rapid"
+                "dublaj" in marker -> "FilmMakinesi • Dublaj"
+                "altyaz" in marker -> "FilmMakinesi • Altyazı"
+                else -> "FilmMakinesi • Player"
             }
 
-        /*
-         * Scriptlerde player/embed URL'leri.
-         */
-        document
-            .select("script")
-            .forEach { element ->
+            listOf(
+                "src", "data-src", "data-url", "data-iframe",
+                "data-player", "data-embed", "data-video",
+                "data-video-url", "data-embed-url",
+            ).forEach { attr ->
+                val raw = element.attr(attr)
+                if (raw.isBlank()) return@forEach
 
-                val script =
-                    element.data()
-                        .ifBlank {
-                            element.html()
-                        }
-
-                if (
-                    script.isBlank()
-                ) {
-                    return@forEach
-                }
-
-                val decoded =
-                    normalizeText(script)
-
-                Regex(
-                    "https?://[^\\s\\\"'<>]+",
-                    RegexOption.IGNORE_CASE,
-                )
+                val decoded = normalizeText(raw)
+                Regex("https?://[^\\s\\\"'<>]+", RegexOption.IGNORE_CASE)
                     .findAll(decoded)
                     .forEach { match ->
                         addCandidate(
-                            match.value.trimEnd(
-                                ')',
-                                ']',
-                                '}',
-                                ';',
-                                ',',
-                            ),
-                            "FilmMakinesi • Script Player",
+                            match.value.trimEnd(')', ']', '}', ';', ','),
+                            label,
                         )
                     }
 
-                val unpacked =
-                    runCatching {
-                        getAndUnpack(decoded)
-                    }.getOrNull()
-
-                if (
-                    !unpacked.isNullOrBlank() &&
-                    unpacked != decoded
-                ) {
-                    Regex(
-                        "https?://[^\\s\\\"'<>]+",
-                        RegexOption.IGNORE_CASE,
-                    )
-                        .findAll(unpacked)
-                        .forEach { match ->
-                            addCandidate(
-                                match.value.trimEnd(
-                                    ')',
-                                    ']',
-                                    '}',
-                                    ';',
-                                    ',',
-                                ),
-                                "FilmMakinesi • Unpacked Player",
-                            )
-                        }
-                }
+                if (decoded.startsWith("/")) addCandidate(decoded, label)
             }
-
-        /*
-         * Data-* / onclick player bağlantıları.
-         */
-        document
-            .select(
-                "a[href], button, [onclick], " +
-                    "[data-src], [data-url], [data-link], " +
-                    "[data-href], [data-iframe], [data-embed], " +
-                    "[data-player], [data-video], [data-file], [data-play]"
-            )
-            .forEach { element ->
-
-                val marker =
-                    (
-                        element.text() + " " +
-                            element.attr("title") + " " +
-                            element.attr("aria-label") + " " +
-                            element.id() + " " +
-                            element.classNames()
-                                .joinToString(" ") +
-                            " " +
-                            element.attr("data-provider")
-                        )
-                        .lowercase()
-
-                val playerLike =
-                    "player" in marker ||
-                        "rapid" in marker ||
-                        "dublaj" in marker ||
-                        "altyaz" in marker ||
-                        "stream" in marker ||
-                        "flm" in marker ||
-                        "izle" in marker
-
-                if (
-                    !playerLike &&
-                    element.attr("onclick").isBlank()
-                ) {
-                    return@forEach
-                }
-
-                val label =
-                    when {
-                        "rapid" in marker ->
-                            "FilmMakinesi • Rapid"
-
-                        "dublaj" in marker ->
-                            "FilmMakinesi • Dublaj"
-
-                        "altyaz" in marker ->
-                            "FilmMakinesi • Altyazı"
-
-                        else ->
-                            "FilmMakinesi • Player"
-                    }
-
-                listOf(
-                    "href",
-                    "src",
-                    "data-src",
-                    "data-url",
-                    "data-link",
-                    "data-href",
-                    "data-video",
-                    "data-iframe",
-                    "data-embed",
-                    "data-player",
-                    "data-player-src",
-                    "data-embed-url",
-                    "data-video-url",
-                    "data-file",
-                    "data-play",
-                    "onclick",
-                ).forEach { attr ->
-
-                    val raw =
-                        element.attr(attr)
-
-                    if (
-                        raw.isBlank()
-                    ) {
-                        return@forEach
-                    }
-
-                    val decoded =
-                        normalizeText(raw)
-
-                    Regex(
-                        "https?://[^\\s\\\"'<>]+",
-                        RegexOption.IGNORE_CASE,
-                    )
-                        .findAll(decoded)
-                        .forEach { match ->
-
-                            addCandidate(
-                                match.value.trimEnd(
-                                    ')',
-                                    ']',
-                                    '}',
-                                    ';',
-                                    ',',
-                                ),
-                                label,
-                            )
-                        }
-
-                    Regex(
-                        """(?:^|[=:"'`()\s])((?:/)+(?:player|embed|watch|stream|video|source|play|load)[^\s"'<>]*)""",
-                        RegexOption.IGNORE_CASE,
-                    )
-                        .findAll(decoded)
-                        .forEach { match ->
-                            addCandidate(
-                                match.groupValues[1],
-                                label,
-                            )
-                        }
-                }
-            }
-
-        /*
-         * Doğrudan m3u8/mp4.
-         */
-        extractDirectMedia(
-            html
-        ).forEach {
-            addCandidate(
-                it,
-                "FilmMakinesi • Direct Media",
-            )
         }
 
-        Log.d(
-            "FILMMAKINESI",
-            "iframe sayısı = ${document.select("iframe").size}",
-        )
+        document.select("script").forEach { element ->
+            val script = element.data().ifBlank { element.html() }
+            if (script.isBlank()) return@forEach
 
-        Log.d(
-            "FILMMAKINESI",
-            "script sayısı = ${document.select("script").size}",
-        )
+            val decoded = normalizeText(script)
+            Regex("https?://[^\\s\\\"'<>]+", RegexOption.IGNORE_CASE)
+                .findAll(decoded)
+                .forEach { match ->
+                    addCandidate(
+                        match.value.trimEnd(')', ']', '}', ';', ','),
+                        "FilmMakinesi • Script Player",
+                    )
+                }
 
-        Log.d(
-            "FILMMAKINESI",
-            "player aday sayısı = ${candidates.size}",
-        )
+            val unpacked = runCatching { getAndUnpack(decoded) }.getOrNull()
+            if (!unpacked.isNullOrBlank() && unpacked != decoded) {
+                Regex("https?://[^\\s\\\"'<>]+", RegexOption.IGNORE_CASE)
+                    .findAll(unpacked)
+                    .forEach { match ->
+                        addCandidate(
+                            match.value.trimEnd(')', ']', '}', ';', ','),
+                            "FilmMakinesi • Unpacked Player",
+                        )
+                    }
+            }
+        }
 
-        if (
-            candidates.isEmpty()
-        ) {
-            Log.w(
-                "FILMMAKINESI",
-                "Player adayı bulunamadı: $data",
-            )
+        document.select(
+            "a[href], button, [onclick], " +
+                "[data-src], [data-url], [data-link], " +
+                "[data-href], [data-iframe], [data-embed], " +
+                "[data-player], [data-video], [data-file], [data-play]"
+        ).forEach { element ->
+            val marker = (
+                element.text() + " " +
+                    element.attr("title") + " " +
+                    element.attr("aria-label") + " " +
+                    element.id() + " " +
+                    element.classNames().joinToString(" ") + " " +
+                    element.attr("data-provider")
+            ).lowercase()
+
+            val playerLike = "player" in marker || "rapid" in marker ||
+                "dublaj" in marker || "altyaz" in marker ||
+                "stream" in marker || "flm" in marker || "izle" in marker
+
+            if (!playerLike && element.attr("onclick").isBlank()) return@forEach
+
+            val label = when {
+                "rapid" in marker -> "FilmMakinesi • Rapid"
+                "dublaj" in marker -> "FilmMakinesi • Dublaj"
+                "altyaz" in marker -> "FilmMakinesi • Altyazı"
+                else -> "FilmMakinesi • Player"
+            }
+
+            listOf(
+                "href", "src", "data-src", "data-url", "data-link",
+                "data-href", "data-video", "data-iframe", "data-embed",
+                "data-player", "data-player-src", "data-embed-url",
+                "data-video-url", "data-file", "data-play", "onclick",
+            ).forEach { attr ->
+                val raw = element.attr(attr)
+                if (raw.isBlank()) return@forEach
+
+                val decoded = normalizeText(raw)
+                Regex("https?://[^\\s\\\"'<>]+", RegexOption.IGNORE_CASE)
+                    .findAll(decoded)
+                    .forEach { match ->
+                        addCandidate(
+                            match.value.trimEnd(')', ']', '}', ';', ','),
+                            label,
+                        )
+                    }
+
+                Regex(
+                    """(?:^|[=:"'`()\s])((?:/)+(?:player|embed|watch|stream|video|source|play|load)[^\s"'<>]*)""",
+                    RegexOption.IGNORE_CASE,
+                ).findAll(decoded).forEach { match ->
+                    addCandidate(match.groupValues[1], label)
+                }
+            }
+        }
+
+        extractDirectMedia(html).forEach {
+            addCandidate(it, "FilmMakinesi • Direct Media")
+        }
+
+        Log.d("FILMMAKINESI", "iframe sayısı = ${document.select("iframe").size}")
+        Log.d("FILMMAKINESI", "script sayısı = ${document.select("script").size}")
+        Log.d("FILMMAKINESI", "player aday sayısı = ${candidates.size}")
+
+        if (candidates.isEmpty()) {
+            Log.w("FILMMAKINESI", "Player adayı bulunamadı: $data")
             return false
         }
 
         Log.d(
             "FILMMAKINESI",
-            "Player adayları = " +
-                candidates.entries.joinToString(
-                    " | "
-                ) {
-                    "${it.value}: ${it.key}"
-                },
+            "Player adayları = " + candidates.entries.joinToString(" | ") { "${it.value}: ${it.key}" },
         )
 
-        /*
-         * CloseLoad.
-         */
-        val closeLoadCandidates =
-            candidates.entries.filter {
-                it.key.contains(
-                    "closeload.filmmakinesi",
-                    true,
-                )
-            }
-
-        for (
-            (playerUrl, _) in closeLoadCandidates
-        ) {
-            var emitted =
-                false
-
-            Log.d(
-                "FILMMAKINESI",
-                "CloseLoad deneniyor: $playerUrl",
-            )
-
-            runCatching {
-                CloseLoadExtractor()
-                    .getUrl(
-                        url = playerUrl,
-                        referer = data,
-                        subtitleCallback = subtitleCallback,
-                        callback = {
-                            emitted = true
-                            callback(it)
-                        },
-                    )
-            }.onFailure {
-                Log.e(
-                    "FILMMAKINESI",
-                    "CloseLoad hatası: $playerUrl",
-                    it,
-                )
-            }
-
-            if (emitted) {
-                return true
-            }
+        val closeLoadCandidates = candidates.entries.filter {
+            it.key.contains("closeload.filmmakinesi", true)
         }
 
-        /*
-         * Diğer extractor'lar.
-         */
-        for (
-            (playerUrl, playerLabel) in candidates
-        ) {
-            if (
-                playerUrl.contains(
-                    "closeload.filmmakinesi",
-                    true,
+        for ((playerUrl, _) in closeLoadCandidates) {
+            var emitted = false
+            Log.d("FILMMAKINESI", "CloseLoad deneniyor: $playerUrl")
+
+            runCatching {
+                CloseLoadExtractor().getUrl(
+                    url = playerUrl,
+                    referer = data,
+                    subtitleCallback = subtitleCallback,
+                    callback = {
+                        emitted = true
+                        callback(it)
+                    },
                 )
-            ) {
-                continue
+            }.onFailure {
+                Log.e("FILMMAKINESI", "CloseLoad hatası: $playerUrl", it)
             }
 
-            Log.d(
-                "FILMMAKINESI",
-                "Extractor deneniyor: $playerUrl",
-            )
+            if (emitted) return true
+        }
 
-            val loaded =
-                runCatching {
-                    loadExtractor(
-                        playerUrl,
-                        data,
-                        subtitleCallback,
-                        callback,
-                    )
-                }.getOrDefault(false)
+        for ((playerUrl, playerLabel) in candidates) {
+            if (playerUrl.contains("closeload.filmmakinesi", true)) continue
 
-            if (loaded) {
-                return true
+            Log.d("FILMMAKINESI", "Extractor deneniyor: $playerUrl")
+
+            val loaded = runCatching {
+                loadExtractor(playerUrl, data, subtitleCallback, callback)
+            }.getOrDefault(false)
+
+            if (loaded) return true
+
+            val playerResponse = runCatching {
+                app.get(
+                    playerUrl,
+                    headers = mapOf(
+                        "User-Agent" to USER_AGENT,
+                        "Accept" to "*/*",
+                        "Referer" to data,
+                        "Accept-Language" to "tr-TR,tr;q=0.9,en;q=0.8",
+                    ),
+                    interceptor = cfInterceptor,
+                )
+            }.getOrNull() ?: continue
+
+            val playerDocument = playerResponse.document
+            val playerHtml = normalizeText(playerResponse.text)
+
+            playerDocument.select(
+                "iframe, embed, [data-iframe], " +
+                    "[data-embed], [data-player], [data-video]"
+            ).forEach { nestedElement ->
+                if (isTrailerElement(nestedElement)) return@forEach
+
+                firstNonBlank(
+                    nestedElement.attr("src"),
+                    nestedElement.attr("data-src"),
+                    nestedElement.attr("data-url"),
+                    nestedElement.attr("data-iframe"),
+                    nestedElement.attr("data-embed"),
+                    nestedElement.attr("data-player"),
+                    nestedElement.attr("data-video"),
+                )?.let { nested ->
+                    fixUrlNull(nested)
+                        ?.takeIf { !isTrailerCandidateUrl(it) }
+                        ?.let { candidates.putIfAbsent(it, playerLabel) }
+                }
             }
 
-            /*
-             * Player sayfasını aç.
-             */
-            val playerResponse =
-                runCatching {
-                    app.get(
-                        playerUrl,
-                        headers = mapOf(
-                            "User-Agent" to USER_AGENT,
-                            "Accept" to "*/*",
-                            "Referer" to data,
-                            "Accept-Language" to
-                                "tr-TR,tr;q=0.9,en;q=0.8",
-                        ),
-                    )
-                }.getOrNull()
-                    ?: continue
+            val mediaUrls = LinkedHashSet<String>()
+            mediaUrls.addAll(extractDirectMedia(playerHtml))
 
-            val playerDocument =
-                playerResponse.document
+            playerDocument.select("script").forEach { scriptElement ->
+                val script = scriptElement.data().ifBlank { scriptElement.html() }
+                if (script.isBlank()) return@forEach
 
-            val playerHtml =
-                normalizeText(
-                    playerResponse.text
-                )
-
-            /*
-             * İç iframe.
-             */
-            playerDocument
-                .select(
-                    "iframe, embed, [data-iframe], " +
-                        "[data-embed], [data-player], [data-video]"
-                )
-                .forEach { nestedElement ->
-
-                    if (
-                        isTrailerElement(
-                            nestedElement
-                        )
-                    ) {
-                        return@forEach
-                    }
-
-                    firstNonBlank(
-                        nestedElement.attr("src"),
-                        nestedElement.attr("data-src"),
-                        nestedElement.attr("data-url"),
-                        nestedElement.attr("data-iframe"),
-                        nestedElement.attr("data-embed"),
-                        nestedElement.attr("data-player"),
-                        nestedElement.attr("data-video"),
-                    )?.let { nested ->
-                        fixUrlNull(nested)
-                            ?.takeIf {
-                                !isTrailerCandidateUrl(it)
-                            }
-                            ?.let {
-                                candidates.putIfAbsent(
-                                    it,
-                                    playerLabel,
-                                )
-                            }
-                    }
-                }
-
-            val mediaUrls =
-                LinkedHashSet<String>()
-
-            mediaUrls.addAll(
-                extractDirectMedia(
-                    playerHtml
-                )
-            )
-
-            playerDocument
-                .select("script")
-                .forEach { scriptElement ->
-
-                    val script =
-                        scriptElement.data()
-                            .ifBlank {
-                                scriptElement.html()
-                            }
-
-                    if (
-                        script.isBlank()
-                    ) {
-                        return@forEach
-                    }
-
-                    val unpacked =
-                        runCatching {
-                            getAndUnpack(
-                                script
-                            )
-                        }.getOrDefault(
-                            script
-                        )
-
-                    mediaUrls.addAll(
-                        extractDirectMedia(
-                            normalizeText(
-                                unpacked
-                            )
-                        )
-                    )
-                }
+                val unpacked = runCatching { getAndUnpack(script) }.getOrDefault(script)
+                mediaUrls.addAll(extractDirectMedia(normalizeText(unpacked)))
+            }
 
             var found = false
-
-            for (
-                mediaUrl in mediaUrls.distinct()
-            ) {
-                if (
-                    isTrailerCandidateUrl(
-                        mediaUrl
-                    )
-                ) {
-                    continue
-                }
+            for (mediaUrl in mediaUrls.distinct()) {
+                if (isTrailerCandidateUrl(mediaUrl)) continue
 
                 callback(
                     newExtractorLink(
@@ -1829,87 +914,45 @@ class FilmMakinesi : MainAPI() {
                         url = mediaUrl,
                         type = INFER_TYPE,
                     ) {
-                        quality =
-                            detectQuality(
-                                mediaUrl
-                            )
-
+                        quality = detectQuality(mediaUrl)
                         headers = mapOf(
                             "User-Agent" to USER_AGENT,
                             "Referer" to playerUrl,
-                            "Origin" to originFromUrl(
-                                playerUrl
-                            ),
+                            "Origin" to originFromUrl(playerUrl),
                         )
                     }
                 )
-
                 found = true
             }
 
-            if (found) {
-                return true
-            }
+            if (found) return true
         }
 
-        Log.w(
-            "FILMMAKINESI",
-            "Gerçek video kaynağı çözülemedi: $data",
-        )
-
+        Log.w("FILMMAKINESI", "Gerçek video kaynağı çözülemedi: $data")
         return false
     }
 
-    private fun isUsefulPlayerUrl(
-        url: String,
-    ): Boolean {
-        val lower =
-            url.lowercase()
+    private fun isUsefulPlayerUrl(url: String): Boolean {
+        val lower = url.lowercase()
 
         if (
-            lower.contains(
-                ".m3u8"
-            ) ||
-            lower.contains(
-                ".mp4"
-            ) ||
-            lower.contains(
-                "closeload.filmmakinesi"
-            )
-        ) {
-            return true
-        }
+            lower.contains(".m3u8") ||
+            lower.contains(".mp4") ||
+            lower.contains("closeload.filmmakinesi")
+        ) return true
 
         if (
-            lower.contains(
-                "/uploads/"
-            ) ||
-            lower.contains(
-                "/oyuncular/"
-            ) ||
-            lower.contains(
-                "/yil/"
-            ) ||
-            lower.contains(
-                "schema.org"
-            )
-        ) {
-            return false
-        }
+            lower.contains("/uploads/") ||
+            lower.contains("/oyuncular/") ||
+            lower.contains("/yil/") ||
+            lower.contains("schema.org")
+        ) return false
 
         if (
-            lower.contains(
-                "youtube.com"
-            ) ||
-            lower.contains(
-                "youtu.be"
-            ) ||
-            lower.contains(
-                "vimeo.com"
-            )
-        ) {
-            return false
-        }
+            lower.contains("youtube.com") ||
+            lower.contains("youtu.be") ||
+            lower.contains("vimeo.com")
+        ) return false
 
         return lower.contains("/embed") ||
             lower.contains("/player") ||
@@ -1931,321 +974,131 @@ class FilmMakinesi : MainAPI() {
             lower.contains("ok.ru")
     }
 
-    private fun isKnownProviderHost(
-        url: String,
-    ): Boolean {
-        return isUsefulPlayerUrl(url)
-    }
+    private fun isKnownProviderHost(url: String): Boolean = isUsefulPlayerUrl(url)
 
-    private fun isTrailerCandidateUrl(
-        url: String,
-    ): Boolean {
-        val value =
-            url.lowercase()
-
+    private fun isTrailerCandidateUrl(url: String): Boolean {
+        val value = url.lowercase()
         return value.contains("fragman") ||
             value.contains("trailer") ||
             value.contains("teaser") ||
             value.contains("preview") ||
-            value.contains(
-                "youtube.com/watch"
-            ) ||
-            value.contains(
-                "youtube.com/embed"
-            ) ||
-            value.contains(
-                "youtu.be/"
-            ) ||
-            value.contains(
-                "youtube-nocookie"
-            ) ||
-            value.contains(
-                "vimeo.com/"
-            )
+            value.contains("youtube.com/watch") ||
+            value.contains("youtube.com/embed") ||
+            value.contains("youtu.be/") ||
+            value.contains("youtube-nocookie") ||
+            value.contains("vimeo.com/")
     }
 
-    private fun isTrailerElement(
-        element: Element,
-    ): Boolean {
-        val marker =
-            buildString {
-
-                var current:
-                    Element? = element
-
-                repeat(5) {
-                    val item =
-                        current
-                            ?: return@repeat
-
-                    append(' ')
-                    append(
-                        item.id()
-                    )
-
-                    append(' ')
-                    append(
-                        item.classNames()
-                            .joinToString(" ")
-                    )
-
-                    append(' ')
-                    append(
-                        item.attr("title")
-                    )
-
-                    append(' ')
-                    append(
-                        item.attr("aria-label")
-                    )
-
-                    append(' ')
-                    append(
-                        item.attr("data-type")
-                    )
-
-                    append(' ')
-                    append(
-                        item.attr("data-player")
-                    )
-
-                    current =
-                        item.parent()
-                }
+    private fun isTrailerElement(element: Element): Boolean {
+        val marker = buildString {
+            var current: Element? = element
+            repeat(5) {
+                val item = current ?: return@repeat
+                append(' '); append(item.id())
+                append(' '); append(item.classNames().joinToString(" "))
+                append(' '); append(item.attr("title"))
+                append(' '); append(item.attr("aria-label"))
+                append(' '); append(item.attr("data-type"))
+                append(' '); append(item.attr("data-player"))
+                current = item.parent()
             }
+        }
 
         return Regex(
             "\\b(fragman|trailer|teaser|preview|tanıtım|tanitim)\\b",
             RegexOption.IGNORE_CASE,
-        ).containsMatchIn(
-            marker
-        )
+        ).containsMatchIn(marker)
     }
 
-    private fun extractDirectMedia(
-        html: String,
-    ): List<String> {
-        val patterns =
-            listOf(
-                Regex(
-                    """https?://[^"'<>\s]+\.m3u8(?:\?[^"'<>\s]*)?""",
-                    RegexOption.IGNORE_CASE,
-                ),
-                Regex(
-                    """https?://[^"'<>\s]+\.mp4(?:\?[^"'<>\s]*)?""",
-                    RegexOption.IGNORE_CASE,
-                ),
-            )
-
-        val result =
-            LinkedHashSet<String>()
-
+    private fun extractDirectMedia(html: String): List<String> {
+        val patterns = listOf(
+            Regex("""https?://[^"'<>\s]+\.m3u8(?:\?[^"'<>\s]*)?""", RegexOption.IGNORE_CASE),
+            Regex("""https?://[^"'<>\s]+\.mp4(?:\?[^"'<>\s]*)?""", RegexOption.IGNORE_CASE),
+        )
+        val result = LinkedHashSet<String>()
         for (pattern in patterns) {
-            pattern.findAll(html)
-                .forEach {
-                    val url =
-                        it.value.replace(
-                            "\\/",
-                            "/",
-                        )
-
-                    if (
-                        !isTrailerCandidateUrl(
-                            url
-                        )
-                    ) {
-                        result.add(url)
-                    }
-                }
+            pattern.findAll(html).forEach {
+                val url = it.value.replace("\\/", "/")
+                if (!isTrailerCandidateUrl(url)) result.add(url)
+            }
         }
-
         return result.toList()
     }
 
-    private fun normalizeText(
-        text: String,
-    ): String {
+    private fun normalizeText(text: String): String {
         return text
-            .replace(
-                "\\/",
-                "/",
-            )
-            .replace(
-                "\\u0026",
-                "&",
-                ignoreCase = true,
-            )
-            .replace(
-                "\\u002F",
-                "/",
-                ignoreCase = true,
-            )
-            .replace(
-                "\\u003D",
-                "=",
-                ignoreCase = true,
-            )
-            .replace(
-                "&amp;",
-                "&",
-                ignoreCase = true,
-            )
+            .replace("\\/", "/")
+            .replace("\\u0026", "&", ignoreCase = true)
+            .replace("\\u002F", "/", ignoreCase = true)
+            .replace("\\u003D", "=", ignoreCase = true)
+            .replace("&amp;", "&", ignoreCase = true)
     }
 
-    private fun originFromUrl(
-        url: String,
-    ): String {
+    private fun originFromUrl(url: String): String {
         return runCatching {
-            val uri =
-                URI(url)
-
-            val scheme =
-                uri.scheme ?: "https"
-
-            val host =
-                uri.host
-                    ?: return@runCatching "$mainUrl/"
-
+            val uri = URI(url)
+            val scheme = uri.scheme ?: "https"
+            val host = uri.host ?: return@runCatching "$mainUrl/"
             "$scheme://$host"
-        }.getOrDefault(
-            "$mainUrl/"
-        )
+        }.getOrDefault("$mainUrl/")
     }
 
-    private fun sameUrl(
-        a: String,
-        b: String,
-    ): Boolean {
-        return a.trimEnd('/') ==
-            b.trimEnd('/')
-    }
+    private fun sameUrl(a: String, b: String): Boolean = a.trimEnd('/') == b.trimEnd('/')
 
-    private fun detectQuality(
-        url: String,
-    ): Int {
-        val lower =
-            url.lowercase()
-
+    private fun detectQuality(url: String): Int {
+        val lower = url.lowercase()
         return when {
-            "2160" in lower ||
-                "4k" in lower ->
-                Qualities.P2160.value
-
-            "1440" in lower ->
-                Qualities.P1440.value
-
-            "1080" in lower ->
-                Qualities.P1080.value
-
-            "720" in lower ->
-                Qualities.P720.value
-
-            "480" in lower ->
-                Qualities.P480.value
-
-            else ->
-                Qualities.Unknown.value
+            "2160" in lower || "4k" in lower -> Qualities.P2160.value
+            "1440" in lower -> Qualities.P1440.value
+            "1080" in lower -> Qualities.P1080.value
+            "720" in lower -> Qualities.P720.value
+            "480" in lower -> Qualities.P480.value
+            else -> Qualities.Unknown.value
         }
     }
 
-    private fun findTrailer(
-        document: Document,
-    ): String? {
-        val candidates =
-            LinkedHashSet<String>()
-
+    private fun findTrailer(document: Document): String? {
+        val candidates = LinkedHashSet<String>()
         document.select(
             "iframe[src], iframe[data-src], iframe[data-url], a[href], source[src]"
         ).forEach { element ->
-
             firstNonBlank(
                 element.attr("src"),
                 element.attr("data-src"),
                 element.attr("data-url"),
                 element.attr("href"),
             )?.let { value ->
-
                 if (
-                    element.text()
-                        .contains(
-                            "Fragman",
-                            true,
-                        ) ||
-                    value.contains(
-                        "youtube",
-                        true,
-                    ) ||
-                    value.contains(
-                        "youtu.be",
-                        true,
-                    ) ||
-                    value.contains(
-                        "vimeo",
-                        true,
-                    )
+                    element.text().contains("Fragman", true) ||
+                    value.contains("youtube", true) ||
+                    value.contains("youtu.be", true) ||
+                    value.contains("vimeo", true)
                 ) {
-                    fixUrlNull(value)
-                        ?.let(
-                            candidates::add
-                        )
+                    fixUrlNull(value)?.let(candidates::add)
                 }
             }
         }
 
         return candidates.firstOrNull {
-            it.contains(
-                "youtube",
-                true,
-            ) ||
-                it.contains(
-                    "youtu.be",
-                    true,
-                ) ||
-                it.contains(
-                    "vimeo",
-                    true,
-                )
+            it.contains("youtube", true) ||
+                it.contains("youtu.be", true) ||
+                it.contains("vimeo", true)
         }
     }
 
-    private fun extractDurationMinutes(
-        text: String,
-    ): Int? {
-
+    private fun extractDurationMinutes(text: String): Int? {
         Regex(
             "(\\d+)\\s*Saat(?:\\s*(\\d+)\\s*Dakika)?",
             RegexOption.IGNORE_CASE,
-        )
+        ).find(text)?.let { match ->
+            val hours = match.groupValues.getOrNull(1)?.toIntOrNull() ?: 0
+            val minutes = match.groupValues.getOrNull(2)?.toIntOrNull() ?: 0
+            return hours * 60 + minutes
+        }
+
+        Regex("(\\d{1,3})\\s*Dakika", RegexOption.IGNORE_CASE)
             .find(text)
-            ?.let { match ->
-
-                val hours =
-                    match.groupValues
-                        .getOrNull(1)
-                        ?.toIntOrNull()
-                        ?: 0
-
-                val minutes =
-                    match.groupValues
-                        .getOrNull(2)
-                        ?.toIntOrNull()
-                        ?: 0
-
-                return hours * 60 +
-                    minutes
-            }
-
-        Regex(
-            "(\\d{1,3})\\s*Dakika",
-            RegexOption.IGNORE_CASE,
-        )
-            .find(text)
-            ?.groupValues
-            ?.getOrNull(1)
-            ?.toIntOrNull()
-            ?.let {
-                return it
-            }
+            ?.groupValues?.getOrNull(1)?.toIntOrNull()?.let { return it }
 
         return null
     }
@@ -2256,294 +1109,109 @@ class FilmMakinesi : MainAPI() {
         cardText: String,
         durationMinutes: Int?,
     ): Boolean {
-        val combined =
-            "$url $title $cardText"
-                .lowercase()
-
-        if (
-            combined.contains(
-                "fragman"
-            ) ||
-            combined.contains(
-                "trailer"
-            )
-        ) {
-            return true
-        }
-
-        if (
-            url.contains(
-                "/dizi/",
-                true,
-            )
-        ) {
-            return false
-        }
-
-        return durationMinutes != null &&
-            durationMinutes <= 15
+        val combined = "$url $title $cardText".lowercase()
+        if (combined.contains("fragman") || combined.contains("trailer")) return true
+        if (url.contains("/dizi/", true)) return false
+        return durationMinutes != null && durationMinutes <= 15
     }
 
-    private fun extractYear(
-        text: String,
-    ): Int? {
-        return Regex(
-            "(?:19|20)\\d{2}"
-        )
-            .find(text)
-            ?.value
-            ?.toIntOrNull()
+    private fun extractYear(text: String): Int? {
+        return Regex("(?:19|20)\\d{2}").find(text)?.value?.toIntOrNull()
     }
 
-    private fun extractRating(
-        text: String,
-    ): Float? {
+    private fun extractRating(text: String): Float? {
+        val explicit = Regex(
+            "(?:IMDb|IMDB|Puan|Rating)\\s*[:：]?\\s*([0-9]+(?:[.,][0-9]+)?)",
+            RegexOption.IGNORE_CASE,
+        ).find(text)
+            ?.groupValues?.getOrNull(1)
+            ?.replace(',', '.')
+            ?.toFloatOrNull()
 
-        val explicit =
-            Regex(
-                "(?:IMDb|IMDB|Puan|Rating)\\s*[:：]?\\s*([0-9]+(?:[.,][0-9]+)?)",
-                RegexOption.IGNORE_CASE,
-            )
-                .find(text)
-                ?.groupValues
-                ?.getOrNull(1)
-                ?.replace(
-                    ',',
-                    '.',
-                )
-                ?.toFloatOrNull()
+        if (explicit != null && explicit in 0f..10f) return explicit
 
-        if (
-            explicit != null &&
-            explicit in 0f..10f
-        ) {
-            return explicit
-        }
-
-        return Regex(
-            "(?<!\\d)([0-9](?:[.,][0-9])?)(?!\\d)"
-        )
+        return Regex("(?<!\\d)([0-9](?:[.,][0-9])?)(?!\\d)")
             .findAll(text)
             .mapNotNull {
-                it.groupValues
-                    .getOrNull(1)
-                    ?.replace(
-                        ',',
-                        '.',
-                    )
-                    ?.toFloatOrNull()
+                it.groupValues.getOrNull(1)?.replace(',', '.')?.toFloatOrNull()
             }
-            .firstOrNull {
-                it in 0f..10f
-            }
+            .firstOrNull { it in 0f..10f }
     }
 
-    private fun hasNextPage(
-        document: Document,
-        page: Int,
-    ): Boolean {
-        val next =
-            page + 1
-
-        val regex =
-            Regex(
-                "(?:/sayfa/$next/|-$next(?:/|$)|[?&]page=$next)"
-            )
-
-        return document
-            .select("a[href]")
-            .any { anchor ->
-
-                val href =
-                    fixUrlNull(
-                        anchor.attr("href")
-                    ).orEmpty()
-
-                regex.containsMatchIn(
-                    href
-                ) ||
-                    anchor.text()
-                        .trim()
-                        .equals(
-                            next.toString(),
-                            true,
-                        )
-            }
-    }
-
-    private fun isContentDetailUrl(
-        url: String,
-    ): Boolean {
-        val uri =
-            runCatching {
-                URI(url)
-            }.getOrNull()
-                ?: return false
-
-        if (
-            !uri.host.orEmpty().contains(
-                "filmmakinesi.to",
-                true,
-            )
-        ) {
-            return false
-        }
-
-        val path =
-            uri.path.trimEnd('/')
-
-        return path.matches(
-            Regex("/film/[^/]+")
-        ) ||
-            path.matches(
-                Regex("/dizi/[^/]+")
-            )
-    }
-
-    private fun cleanCardTitle(
-        text: String,
-    ): String? {
-        var value =
-            text
-                .replace(
-                    Regex("\\s+"),
-                    " ",
-                )
-                .trim()
-
-        if (
-            value.isBlank()
-        ) {
-            return null
-        }
-
-        value =
-            value
-                .replace(
-                    Regex(
-                        "^(?:HD|CAM|HD Dual|HD Altyazılı|HD Altyazili|HD Dublaj|Yabancı Dizi|Yerli Dizi|Yerli Film|Dual|Altyazılı|Altyazili|Dublaj)\\s*",
-                        RegexOption.IGNORE_CASE,
-                    ),
-                    "",
-                )
-                .replace(
-                    Regex(
-                        "^\\d+(?:[.,]\\d+)?\\s*"
-                    ),
-                    "",
-                )
-                .replace(
-                    Regex(
-                        "\\b(?:19|20)\\d{2}\\b"
-                    ),
-                    "",
-                )
-                .replace(
-                    Regex(
-                        "\\b\\d+\\s+Dakika\\b",
-                        RegexOption.IGNORE_CASE,
-                    ),
-                    "",
-                )
-                .replace(
-                    Regex(
-                        "\\bİzle\\b|\\bIzle\\b",
-                        RegexOption.IGNORE_CASE,
-                    ),
-                    "",
-                )
-                .replace(
-                    Regex("\\s+"),
-                    " ",
-                )
-                .trim(
-                    ' ',
-                    '-',
-                    '|',
-                    ':',
-                )
-
-        return value.takeIf {
-            it.isNotBlank()
+    private fun hasNextPage(document: Document, page: Int): Boolean {
+        val next = page + 1
+        val regex = Regex("(?:/sayfa/$next/|-$next(?:/|$)|[?&]page=$next)")
+        return document.select("a[href]").any { anchor ->
+            val href = fixUrlNull(anchor.attr("href")).orEmpty()
+            regex.containsMatchIn(href) ||
+                anchor.text().trim().equals(next.toString(), true)
         }
     }
 
-    private fun slugToTitle(
-        url: String,
-    ): String? {
-        val slug =
-            runCatching {
-                URI(url)
-                    .path
-                    .trimEnd('/')
-                    .substringAfterLast('/')
-            }.getOrNull()
-                ?: return null
+    private fun isContentDetailUrl(url: String): Boolean {
+        val uri = runCatching { URI(url) }.getOrNull() ?: return false
+        if (!uri.host.orEmpty().contains("filmmakinesi.to", true)) return false
+        val path = uri.path.trimEnd('/')
+        return path.matches(Regex("/film/[^/]+")) || path.matches(Regex("/dizi/[^/]+"))
+    }
 
-        return slug
-            .replace(
-                Regex("[-_]+"),
-                " ",
-            )
+    private fun cleanCardTitle(text: String): String? {
+        var value = text.replace(Regex("\\s+"), " ").trim()
+        if (value.isBlank()) return null
+
+        value = value
             .replace(
                 Regex(
-                    "\\b(?:19|20)\\d{2}\\b"
+                    "^(?:HD|CAM|HD Dual|HD Altyazılı|HD Altyazili|HD Dublaj|Yabancı Dizi|Yerli Dizi|Yerli Film|Dual|Altyazılı|Altyazili|Dublaj)\\s*",
+                    RegexOption.IGNORE_CASE,
                 ),
                 "",
             )
-            .replace(
-                Regex("\\s+"),
-                " ",
-            )
+            .replace(Regex("^\\d+(?:[.,]\\d+)?\\s*"), "")
+            .replace(Regex("\\b(?:19|20)\\d{2}\\b"), "")
+            .replace(Regex("\\b\\d+\\s+Dakika\\b", RegexOption.IGNORE_CASE), "")
+            .replace(Regex("\\bİzle\\b|\\bIzle\\b", RegexOption.IGNORE_CASE), "")
+            .replace(Regex("\\s+"), " ")
+            .trim(' ', '-', '|', ':')
+
+        return value.takeIf { it.isNotBlank() }
+    }
+
+    private fun slugToTitle(url: String): String? {
+        val slug = runCatching {
+            URI(url).path.trimEnd('/').substringAfterLast('/')
+        }.getOrNull() ?: return null
+
+        return slug
+            .replace(Regex("[-_]+"), " ")
+            .replace(Regex("\\b(?:19|20)\\d{2}\\b"), "")
+            .replace(Regex("\\s+"), " ")
             .trim()
-            .replaceFirstChar {
-                it.uppercase()
-            }
-            .takeIf {
-                it.isNotBlank()
-            }
+            .replaceFirstChar { it.uppercase() }
+            .takeIf { it.isNotBlank() }
     }
 
     private fun String.cleanDetailTitle(): String {
         return this
-            .replace(
-                Regex("\\s+"),
-                " ",
-            )
-            .replace(
-                Regex(
-                    "\\s*[-|]\\s*Film Makinesi.*$",
-                    RegexOption.IGNORE_CASE,
-                ),
-                "",
-            )
-            .replace(
-                Regex(
-                    "\\s*1080p.*$",
-                    RegexOption.IGNORE_CASE,
-                ),
-                "",
-            )
+            .replace(Regex("\\s+"), " ")
+            .replace(Regex("\\s*[-|]\\s*Film Makinesi.*$", RegexOption.IGNORE_CASE), "")
+            .replace(Regex("\\s*1080p.*$", RegexOption.IGNORE_CASE), "")
             .removeSuffix(" izle")
             .removeSuffix(" İzle")
             .trim()
     }
 
-    private fun firstNonBlank(
-        vararg values: String?,
-    ): String? {
-        return values
-            .firstOrNull {
-                !it.isNullOrBlank()
-            }
-            ?.trim()
+    private fun firstNonBlank(vararg values: String?): String? {
+        return values.firstOrNull { !it.isNullOrBlank() }?.trim()
     }
 
     companion object {
+        // Chrome 150 hayali bir sürüm — Cloudflare bunu anında yakalar.
+        // Gerçek ve yaygın bir Chrome sürümü kullanılmalı.
         private const val USER_AGENT =
             "Mozilla/5.0 (Windows NT 10.0; Win64; x64) " +
                 "AppleWebKit/537.36 (KHTML, like Gecko) " +
-                "Chrome/150.0.0.0 Safari/537.36"
+                "Chrome/131.0.0.0 Safari/537.36"
     }
 }
 
@@ -2562,14 +1230,9 @@ class FilmMakinesi : MainAPI() {
  */
 private class CloseLoadExtractor : ExtractorApi() {
 
-    override val name =
-        "CloseLoad"
-
-    override val mainUrl =
-        "https://closeload.filmmakinesi.to"
-
-    override val requiresReferer =
-        true
+    override val name = "CloseLoad"
+    override val mainUrl = "https://closeload.filmmakinesi.to"
+    override val requiresReferer = true
 
     override suspend fun getUrl(
         url: String,
@@ -2577,89 +1240,46 @@ private class CloseLoadExtractor : ExtractorApi() {
         subtitleCallback: (SubtitleFile) -> Unit,
         callback: (ExtractorLink) -> Unit,
     ) {
+        val userAgent = USER_AGENT
 
-        val userAgent =
-            USER_AGENT
-
-        val headers =
-            mapOf(
-                "User-Agent" to userAgent,
-                "Accept" to "*/*",
-                "Referer" to (
-                    referer
-                        ?: "https://filmmakinesi.to/"
-                    ),
-                "Origin" to mainUrl,
-            )
-
-        val html =
-            runCatching {
-                app.get(
-                    url,
-                    headers = headers,
-                ).text
-            }.getOrNull()
-
-                ?: throw ErrorLoadingException(
-                    "CloseLoad sayfası alınamadı"
-                )
-
-        Log.d(
-            "FILMMAKINESI",
-            "CloseLoad HTML length = ${html.length}",
+        val headers = mapOf(
+            "User-Agent" to userAgent,
+            "Accept" to "*/*",
+            "Referer" to (referer ?: "https://filmmakinesi.to/"),
+            "Origin" to mainUrl,
         )
 
-        /*
-         * Önce güncel native decryption.
-         */
-        val decoded =
-            decodeNative(html)
+        val html = runCatching {
+            app.get(url, headers = headers).text
+        }.getOrNull() ?: throw ErrorLoadingException("CloseLoad sayfası alınamadı")
+
+        Log.d("FILMMAKINESI", "CloseLoad HTML length = ${html.length}")
+
+        val decoded = decodeNative(html)
 
         if (!decoded.isNullOrBlank()) {
-            Log.d(
-                "FILMMAKINESI",
-                "CloseLoad decoded = " + decoded,
-            )
+            Log.d("FILMMAKINESI", "CloseLoad decoded = " + decoded)
 
-            val urls =
-                Regex(
-                    "https?://[^\\s\\\"'<>|]+",
-                    RegexOption.IGNORE_CASE,
-                )
-                    .findAll(decoded)
-                    .map {
-                        it.value.trimEnd(
-                            ')',
-                            ']',
-                            '}',
-                            ';',
-                            ',',
-                        )
-                    }
-                    .filter {
-                        it.contains(".m3u8", true) ||
-                            it.contains(".mp4", true) ||
-                            it.contains("master.txt", true) ||
-                            it.contains("/hls/", true) ||
-                            it.contains("/hls2/", true)
-                    }
-                    .distinct()
-                    .toList()
+            val urls = Regex("https?://[^\\s\\\"'<>|]+", RegexOption.IGNORE_CASE)
+                .findAll(decoded)
+                .map { it.value.trimEnd(')', ']', '}', ';', ',') }
+                .filter {
+                    it.contains(".m3u8", true) ||
+                        it.contains(".mp4", true) ||
+                        it.contains("master.txt", true) ||
+                        it.contains("/hls/", true) ||
+                        it.contains("/hls2/", true)
+                }
+                .distinct()
+                .toList()
 
             var emitted = false
-
             for (candidate in urls) {
-                val mediaUrl =
-                    if (isHlsMediaUrl(candidate)) {
-                        prepareHlsUrl(
-                            candidate,
-                            "$mainUrl/",
-                            mainUrl,
-                            userAgent,
-                        )
-                    } else {
-                        candidate
-                    } ?: continue
+                val mediaUrl = if (isHlsMediaUrl(candidate)) {
+                    prepareHlsUrl(candidate, "$mainUrl/", mainUrl, userAgent)
+                } else {
+                    candidate
+                } ?: continue
 
                 callback(
                     newExtractorLink(
@@ -2668,62 +1288,33 @@ private class CloseLoadExtractor : ExtractorApi() {
                         url = mediaUrl,
                         type = mediaTypeForUrl(mediaUrl),
                     ) {
-                        quality =
-                            detectQuality(
-                                mediaUrl
-                            )
-
-                        this.referer =
-                            "$mainUrl/"
-
-                        this.headers =
-                            mapOf(
-                                "User-Agent" to userAgent,
-                                "Accept" to "*/*",
-                                "Accept-Language" to "tr-TR,tr;q=0.9,en-US;q=0.8,en;q=0.7",
-                                "Referer" to "$mainUrl/",
-                                "Origin" to mainUrl,
-                            )
+                        quality = detectQuality(mediaUrl)
+                        this.referer = "$mainUrl/"
+                        this.headers = mapOf(
+                            "User-Agent" to userAgent,
+                            "Accept" to "*/*",
+                            "Accept-Language" to "tr-TR,tr;q=0.9,en-US;q=0.8,en;q=0.7",
+                            "Referer" to "$mainUrl/",
+                            "Origin" to mainUrl,
+                        )
                     }
                 )
-
                 emitted = true
             }
 
-            processSubtitles(
-                html,
-                subtitleCallback,
-            )
-
-            if (emitted) {
-                return
-            }
+            processSubtitles(html, subtitleCallback)
+            if (emitted) return
         }
 
-        /*
-         * Native decoder bazı yeni sayfalarda değişirse,
-         * açık m3u8/mp4 fallback'i.
-         */
-        val directUrls =
-            extractDirectMedia(html)
-
-        if (
-            directUrls.isNotEmpty()
-        ) {
+        val directUrls = extractDirectMedia(html)
+        if (directUrls.isNotEmpty()) {
             var emittedDirect = false
-
             for (candidate in directUrls) {
-                val mediaUrl =
-                    if (isHlsMediaUrl(candidate)) {
-                        prepareHlsUrl(
-                            candidate,
-                            "$mainUrl/",
-                            mainUrl,
-                            userAgent,
-                        )
-                    } else {
-                        candidate
-                    } ?: continue
+                val mediaUrl = if (isHlsMediaUrl(candidate)) {
+                    prepareHlsUrl(candidate, "$mainUrl/", mainUrl, userAgent)
+                } else {
+                    candidate
+                } ?: continue
 
                 callback(
                     newExtractorLink(
@@ -2732,41 +1323,25 @@ private class CloseLoadExtractor : ExtractorApi() {
                         url = mediaUrl,
                         type = mediaTypeForUrl(mediaUrl),
                     ) {
-                        quality =
-                            detectQuality(
-                                mediaUrl
-                            )
-
-                        this.referer =
-                            "$mainUrl/"
-
-                        this.headers =
-                            mapOf(
-                                "User-Agent" to userAgent,
-                                "Accept" to "*/*",
-                                "Accept-Language" to "tr-TR,tr;q=0.9,en-US;q=0.8,en;q=0.7",
-                                "Referer" to "$mainUrl/",
-                                "Origin" to mainUrl,
-                            )
+                        quality = detectQuality(mediaUrl)
+                        this.referer = "$mainUrl/"
+                        this.headers = mapOf(
+                            "User-Agent" to userAgent,
+                            "Accept" to "*/*",
+                            "Accept-Language" to "tr-TR,tr;q=0.9,en-US;q=0.8,en;q=0.7",
+                            "Referer" to "$mainUrl/",
+                            "Origin" to mainUrl,
+                        )
                     }
                 )
-
                 emittedDirect = true
             }
 
-            processSubtitles(
-                html,
-                subtitleCallback,
-            )
-
-            if (emittedDirect) {
-                return
-            }
+            processSubtitles(html, subtitleCallback)
+            if (emittedDirect) return
         }
 
-        throw ErrorLoadingException(
-            "CloseLoad video adresi çözülemedi"
-        )
+        throw ErrorLoadingException("CloseLoad video adresi çözülemedi")
     }
 
     private fun isHlsMediaUrl(url: String): Boolean {
@@ -2783,14 +1358,9 @@ private class CloseLoadExtractor : ExtractorApi() {
             lower.contains(".m3u8") ||
                 lower.contains("/hls/") ||
                 lower.contains("/hls2/") ||
-                lower.endsWith("/master.txt") ->
-                ExtractorLinkType.M3U8
-
-            lower.contains(".mp4") ->
-                ExtractorLinkType.VIDEO
-
-            else ->
-                ExtractorLinkType.VIDEO
+                lower.endsWith("/master.txt") -> ExtractorLinkType.M3U8
+            lower.contains(".mp4") -> ExtractorLinkType.VIDEO
+            else -> ExtractorLinkType.VIDEO
         }
     }
 
@@ -2800,13 +1370,8 @@ private class CloseLoadExtractor : ExtractorApi() {
         origin: String,
         userAgent: String,
     ): String? {
-        val clean = url
-            .replace("\\/", "/")
-            .trim()
-
-        if (!isHlsMediaUrl(clean)) {
-            return clean
-        }
+        val clean = url.replace("\\/", "/").trim()
+        if (!isHlsMediaUrl(clean)) return clean
 
         return runCatching {
             val body = app.get(
@@ -2823,24 +1388,14 @@ private class CloseLoadExtractor : ExtractorApi() {
             ).text
 
             if (!body.contains("#EXTM3U")) {
-                Log.e(
-                    "FILMMAKINESI",
-                    "MEDIA PREFLIGHT NOT HLS=" + clean,
-                )
+                Log.e("FILMMAKINESI", "MEDIA PREFLIGHT NOT HLS=" + clean)
                 return@runCatching null
             }
 
-            Log.d(
-                "FILMMAKINESI",
-                "MEDIA PREFLIGHT OK=" + clean,
-            )
-
+            Log.d("FILMMAKINESI", "MEDIA PREFLIGHT OK=" + clean)
             clean
         }.getOrElse {
-            Log.e(
-                "FILMMAKINESI",
-                "MEDIA PREFLIGHT FAIL=" + clean + " ERROR=" + it.message,
-            )
+            Log.e("FILMMAKINESI", "MEDIA PREFLIGHT FAIL=" + clean + " ERROR=" + it.message)
             null
         }
     }
@@ -2855,16 +1410,12 @@ private class CloseLoadExtractor : ExtractorApi() {
         )
 
         var shown = 0
-
         sourcePatterns.forEach { regex ->
             regex.findAll(html).take(8).forEach { match ->
                 Log.d(
                     tag,
                     "CloseLoad STRUCTURE[$shown]=" +
-                        match.value
-                            .replace('\n', ' ')
-                            .replace('\r', ' ')
-                            .take(1800),
+                        match.value.replace('\n', ' ').replace('\r', ' ').take(1800),
                 )
                 shown++
             }
@@ -2888,75 +1439,39 @@ private class CloseLoadExtractor : ExtractorApi() {
 
             while (end < html.length) {
                 val c = html[end]
-
                 if (quote != null) {
-                    if (escaped) {
-                        escaped = false
-                    } else if (c == '\\') {
-                        escaped = true
-                    } else if (c == quote) {
-                        quote = null
-                    }
+                    if (escaped) escaped = false
+                    else if (c == '\\') escaped = true
+                    else if (c == quote) quote = null
                 } else {
-                    if (c == '\'' || c == '"') {
-                        quote = c
-                    } else {
+                    if (c == '\'' || c == '"') quote = c
+                    else {
                         when (c) {
                             '(' -> depthParen++
-                            ')' -> {
-                                if (depthParen > 0) depthParen--
-                                else break
-                            }
-
+                            ')' -> { if (depthParen > 0) depthParen-- else break }
                             '{' -> depthBrace++
-                            '}' -> {
-                                if (depthBrace > 0) depthBrace--
-                                else break
-                            }
-
+                            '}' -> { if (depthBrace > 0) depthBrace-- else break }
                             '[' -> depthBracket++
-                            ']' -> {
-                                if (depthBracket > 0) depthBracket--
-                                else break
-                            }
-
+                            ']' -> { if (depthBracket > 0) depthBracket-- else break }
                             ';', ',' -> {
-                                if (
-                                    depthParen == 0 &&
-                                    depthBrace == 0 &&
-                                    depthBracket == 0
-                                ) {
-                                    break
-                                }
+                                if (depthParen == 0 && depthBrace == 0 && depthBracket == 0) break
                             }
                         }
                     }
                 }
-
                 end++
             }
 
-            val expression =
-                html.substring(
-                    start,
-                    end.coerceAtMost(html.length)
-                ).trim()
-
+            val expression = html.substring(start, end.coerceAtMost(html.length)).trim()
             if (
-                name.equals("sources", true) ||
-                name.equals("file", true) ||
-                name.equals("src", true) ||
-                name.equals("source", true) ||
+                name.equals("sources", true) || name.equals("file", true) ||
+                name.equals("src", true) || name.equals("source", true) ||
                 name.equals("url", true) ||
                 expression.contains("m3u8", true) ||
                 expression.contains("master.txt", true) ||
                 expression.contains("hls", true)
             ) {
-                Log.d(
-                    tag,
-                    "CloseLoad VAR $name=" +
-                        expression.take(2500),
-                )
+                Log.d(tag, "CloseLoad VAR $name=" + expression.take(2500))
             }
         }
 
@@ -2968,27 +1483,17 @@ private class CloseLoadExtractor : ExtractorApi() {
             val name = match.groupValues[1]
             val start = match.range.last + 1
             val end = html.indexOf('}', start)
-            val body =
-                if (end > start) {
-                    html.substring(
-                        start,
-                        end.coerceAtMost(start + 2500)
-                    )
-                } else {
-                    ""
-                }
+            val body = if (end > start) {
+                html.substring(start, end.coerceAtMost(start + 2500))
+            } else ""
 
             Log.d(
                 tag,
                 "CloseLoad FN $name=" +
-                    body
-                        .replace('\n', ' ')
-                        .replace('\r', ' ')
-                        .take(2500),
+                    body.replace('\n', ' ').replace('\r', ' ').take(2500),
             )
         }
     }
-
 
     private fun decodeCloseLoadFunctionBody(
         body: String,
@@ -2996,10 +1501,6 @@ private class CloseLoadExtractor : ExtractorApi() {
     ): String? {
         if (encodedParts.isEmpty()) return null
 
-        /*
-         * CloseLoad Varyant 2:
-         * splice + 37/241 hash + 7/3 operations + 97/41 shuffle.
-         */
         val hasVariant2Hash =
             Regex("""\*\s*37\s*\+""").containsMatchIn(body) &&
                 Regex("""%\s*241""").containsMatchIn(body)
@@ -3008,354 +1509,120 @@ private class CloseLoadExtractor : ExtractorApi() {
             val sizeMinusTwo = encodedParts.size - 2
             if (sizeMinusTwo < 0) return null
 
-            val operationIndex =
-                8 + (sizeMinusTwo % 5)
+            val operationIndex = 8 + (sizeMinusTwo % 5)
+            if (operationIndex !in encodedParts.indices) return null
 
-            if (operationIndex !in encodedParts.indices) {
-                Log.d(
-                    "FILMMAKINESI",
-                    "CloseLoad V2 operationIndex geçersiz=" +
-                        operationIndex +
-                        " parts=" +
-                        encodedParts.size
-                )
-                return null
-            }
+            val workParts = encodedParts.toMutableList()
+            val operationString = workParts.removeAt(operationIndex)
 
-            val workParts =
-                encodedParts.toMutableList()
+            val secondaryIndex = sizeMinusTwo % 7
+            if (secondaryIndex !in workParts.indices) return null
 
-            val operationString =
-                workParts.removeAt(
-                    operationIndex
-                )
-
-            val secondaryIndex =
-                sizeMinusTwo % 7
-
-            if (secondaryIndex !in workParts.indices) {
-                Log.d(
-                    "FILMMAKINESI",
-                    "CloseLoad V2 secondaryIndex geçersiz=" +
-                        secondaryIndex +
-                        " parts=" +
-                        workParts.size
-                )
-                return null
-            }
-
-            val hashString =
-                workParts.removeAt(
-                    secondaryIndex
-                )
-
-            var value =
-                workParts.joinToString("")
+            val hashString = workParts.removeAt(secondaryIndex)
+            var value = workParts.joinToString("")
 
             if (hashString.length > 4096) {
-                value =
-                    runCatching {
-                        val padded =
-                            value +
-                                "=".repeat(
-                                    (4 - value.length % 4) % 4
-                                )
-
-                        String(
-                            Base64.decode(
-                                padded,
-                                Base64.DEFAULT
-                            ),
-                            Charsets.ISO_8859_1
-                        )
-                    }.getOrElse {
-                        return null
-                    }
+                value = runCatching {
+                    val padded = value + "=".repeat((4 - value.length % 4) % 4)
+                    String(
+                        Base64.decode(padded, Base64.DEFAULT),
+                        Charsets.ISO_8859_1
+                    )
+                }.getOrElse { return null }
             }
 
             var hash = 0
             var xor = 0
-
             for (i in hashString.indices) {
-                val code =
-                    hashString[i].code
-
-                hash =
-                    (
-                        hash * 37 +
-                            code
-                    ) % 241
-
-                xor =
-                    (
-                        xor +
-                            ((code shl 1) xor i)
-                    ) and 255
+                val code = hashString[i].code
+                hash = (hash * 37 + code) % 241
+                xor = (xor + ((code shl 1) xor i)) and 255
             }
 
-            var state =
-                (
-                    hash * 3 +
-                        xor
-                ) % 256
+            var state = (hash * 3 + xor) % 256
+            val step = (xor % 11) + 5
+            var shuffleSeed = ((xor * 251 + hash) % 65519) + 1
 
-            val step =
-                (
-                    xor % 11
-                ) + 5
-
-            var shuffleSeed =
-                (
-                    (
-                        xor * 251 +
-                            hash
-                    ) % 65519
-                ) + 1
-
-            for (
-                i in operationString.length - 1 downTo 0
-            ) {
-                when (
-                    val op =
-                        operationString[i]
-                ) {
+            for (i in operationString.length - 1 downTo 0) {
+                when (val op = operationString[i]) {
                     '7' -> {
-                        val padded =
-                            value +
-                                "=".repeat(
-                                    (4 - value.length % 4) % 4
-                                )
-
-                        value =
+                        val padded = value + "=".repeat((4 - value.length % 4) % 4)
+                        value = try {
+                            String(Base64.decode(padded, Base64.DEFAULT), Charsets.ISO_8859_1)
+                        } catch (_: Throwable) {
                             try {
-                                String(
-                                    Base64.decode(
-                                        padded,
-                                        Base64.DEFAULT
-                                    ),
-                                    Charsets.ISO_8859_1
-                                )
-                            } catch (
-                                _: Throwable
-                            ) {
-                                try {
-                                    String(
-                                        java.util.Base64
-                                            .getDecoder()
-                                            .decode(
-                                                padded
-                                            ),
-                                        Charsets.ISO_8859_1
-                                    )
-                                } catch (
-                                    _: Throwable
-                                ) {
-                                    return null
-                                }
-                            }
+                                String(java.util.Base64.getDecoder().decode(padded), Charsets.ISO_8859_1)
+                            } catch (_: Throwable) { return null }
+                        }
                     }
-
-                    '3' -> {
-                        value =
-                            value.reversed()
-                    }
-
+                    '3' -> value = value.reversed()
                     else -> {
-                        val shift =
-                            (
-                                26 -
-                                    (
-                                        (
-                                            op.code -
-                                                96
-                                        ) % 26
-                                    )
-                            ) % 26
-
-                        val builder =
-                            StringBuilder(
-                                value.length
-                            )
-
+                        val shift = (26 - ((op.code - 96) % 26)) % 26
+                        val builder = StringBuilder(value.length)
                         for (char in value) {
                             val code = char.code
-
-                            if (
-                                code in 65..90
-                            ) {
-                                builder.append(
-                                    (
-                                        (
-                                            code -
-                                                65 +
-                                                shift
-                                        ) % 26 +
-                                            65
-                                    ).toChar()
-                                )
-                            } else if (
-                                code in 97..122
-                            ) {
-                                builder.append(
-                                    (
-                                        (
-                                            code -
-                                                97 +
-                                                shift
-                                        ) % 26 +
-                                            97
-                                    ).toChar()
-                                )
-                            } else {
-                                builder.append(char)
-                            }
+                            if (code in 65..90) {
+                                builder.append(((code - 65 + shift) % 26 + 65).toChar())
+                            } else if (code in 97..122) {
+                                builder.append(((code - 97 + shift) % 26 + 97).toChar())
+                            } else builder.append(char)
                         }
-
-                        value =
-                            builder.toString()
+                        value = builder.toString()
                     }
                 }
             }
 
-            if (operationString.length > 2048) {
-                value =
-                    value.reversed()
+            if (operationString.length > 2048) value = value.reversed()
+
+            val length = value.length
+            val swaps = IntArray(length)
+            for (i in length - 1 downTo 1) {
+                shuffleSeed = (shuffleSeed * 97 + 41) % 65519
+                swaps[i] = (shuffleSeed % (i + 1)).toInt()
             }
 
-            val length =
-                value.length
-
-            val swaps =
-                IntArray(length)
-
-            for (
-                i in length - 1 downTo 1
-            ) {
-                shuffleSeed =
-                    (
-                        shuffleSeed * 97 +
-                            41
-                    ) % 65519
-
-                swaps[i] =
-                    (
-                        shuffleSeed %
-                            (i + 1)
-                    )
-                        .toInt()
+            val chars = value.toCharArray()
+            for (i in 1 until length) {
+                val target = swaps[i]
+                val temp = chars[i]
+                chars[i] = chars[target]
+                chars[target] = temp
             }
+            value = String(chars)
 
-            val chars =
-                value.toCharArray()
-
-            for (
-                i in 1 until length
-            ) {
-                val target =
-                    swaps[i]
-
-                val temp =
-                    chars[i]
-
-                chars[i] =
-                    chars[target]
-
-                chars[target] =
-                    temp
-            }
-
-            value =
-                String(chars)
-
-            var outputState =
-                state
-
-            val output =
-                StringBuilder(
-                    value.length
-                )
-
+            var outputState = state
+            val output = StringBuilder(value.length)
             for (char in value) {
-                val code =
-                    char.code
-
-                outputState =
-                    (
-                        outputState * 5 +
-                            step
-                    ) % 256
-
-                output.append(
-                    (
-                        code xor outputState
-                    ).toChar()
-                )
-
-                outputState =
-                    (
-                        outputState +
-                            code
-                    ) % 256
+                val code = char.code
+                outputState = (outputState * 5 + step) % 256
+                output.append((code xor outputState).toChar())
+                outputState = (outputState + code) % 256
             }
 
-            Log.d(
-                "FILMMAKINESI",
-                "CloseLoad Varyant2 decode başarılı len=" +
-                    value.length
-            )
-
+            Log.d("FILMMAKINESI", "CloseLoad Varyant2 decode başarılı len=" + value.length)
             return output.toString()
         }
 
-        /*
-         * CloseLoad Varyant 1:
-         * join + 31/251 hash + b/v işlemleri + 75/74 shuffle.
-         */
-        if (
-            body.contains("* 31") &&
-            body.contains("% 251")
-        ) {
-            val constants =
-                Regex(
-                    """\b(?:var|let|const)\s+[A-Za-z_$][A-Za-z0-9_$]*\s*=\s*["']([^"']*)["']"""
+        if (body.contains("* 31") && body.contains("% 251")) {
+            val constants = Regex(
+                """\b(?:var|let|const)\s+[A-Za-z_$][A-Za-z0-9_$]*\s*=\s*["']([^"']*)["']"""
+            ).findAll(body).map { it.groupValues[1] }.toList()
+
+            if (constants.size < 2) return null
+
+            val synthetic = buildString {
+                append("(")
+                append(
+                    encodedParts.joinToString(prefix = "[", postfix = "]") { part ->
+                        "'" + part.replace("\\", "\\\\").replace("'", "\\'") + "'"
+                    }
                 )
-                    .findAll(body)
-                    .map { it.groupValues[1] }
-                    .toList()
-
-            if (constants.size < 2) {
-                return null
+                append(");var a='")
+                append(constants[0].replace("\\", "\\\\").replace("'", "\\'"))
+                append("';var b='")
+                append(constants[1].replace("\\", "\\\\").replace("'", "\\'"))
+                append("';")
             }
-
-            val synthetic =
-                buildString {
-                    append("(")
-                    append(
-                        encodedParts.joinToString(
-                            prefix = "[",
-                            postfix = "]"
-                        ) { part ->
-                            "'" +
-                                part
-                                    .replace("\\", "\\\\")
-                                    .replace("'", "\\'") +
-                                "'"
-                        }
-                    )
-                    append(");var a='")
-                    append(
-                        constants[0]
-                            .replace("\\", "\\\\")
-                            .replace("'", "\\'")
-                    )
-                    append("';var b='")
-                    append(
-                        constants[1]
-                            .replace("\\", "\\\\")
-                            .replace("'", "\\'")
-                    )
-                    append("';")
-                }
 
             return decodeNativeRaw(synthetic)
         }
@@ -3363,74 +1630,32 @@ private class CloseLoadExtractor : ExtractorApi() {
         return null
     }
 
-    private fun decodeCloseLoadSourceChain(
-        html: String
-    ): String? {
+    private fun decodeCloseLoadSourceChain(html: String): String? {
         val tag = "FILMMAKINESI"
 
-        val sourceRef =
-            Regex(
-                """(?is)\bsources\s*:\s*\[\s*\{\s*(?:file|src|source|media|stream|url)\s*:\s*([A-Za-z_$][A-Za-z0-9_$]*)"""
-            )
-                .find(html)
-                ?.groupValues
-                ?.getOrNull(1)
-                ?: Regex(
-                    """(?is)\b(?:file|src|source|media|stream|url)\s*:\s*([A-Za-z_$][A-Za-z0-9_$]*)"""
-                )
-                    .find(html)
-                    ?.groupValues
-                    ?.getOrNull(1)
+        val sourceRef = Regex(
+            """(?is)\bsources\s*:\s*\[\s*\{\s*(?:file|src|source|media|stream|url)\s*:\s*([A-Za-z_$][A-Za-z0-9_$]*)"""
+        ).find(html)?.groupValues?.getOrNull(1)
+            ?: Regex(
+                """(?is)\b(?:file|src|source|media|stream|url)\s*:\s*([A-Za-z_$][A-Za-z0-9_$]*)"""
+            ).find(html)?.groupValues?.getOrNull(1)
 
         if (sourceRef.isNullOrBlank()) {
             Log.d(tag, "CloseLoad source-chain: sourceRef bulunamadı")
             return null
         }
 
-        Log.d(tag, "CloseLoad source-chain sourceRef=" + sourceRef)
-
         val escapedSourceRef = Regex.escape(sourceRef)
-
-        val assignmentRegex =
-            Regex(
-                """(?is)(?:\b(?:var|let|const)\s+)?""" +
-                    escapedSourceRef +
-                    """\s*=\s*(?:window\.)?([A-Za-z_$][A-Za-z0-9_$]*)\s*\("""
-            )
-
-        val assignment = assignmentRegex.find(html)
-
-        if (assignment == null) {
-            val nearby =
-                Regex(
-                    """(?is)\b""" + escapedSourceRef + """\s*=\s*[^;]{0,500}"""
-                )
-                    .find(html)
-                    ?.value
-                    ?.replace('\n', ' ')
-                    ?.replace('\r', ' ')
-
-            Log.d(
-                tag,
-                "CloseLoad source-chain assignment bulunamadı source=" +
-                    sourceRef +
-                    " nearby=" +
-                    (nearby ?: "yok")
-            )
-            return null
-        }
-
-        val functionName =
-            assignment.groupValues
-                .getOrNull(1)
-                ?.takeIf { it.isNotBlank() }
-                ?: return null
-
-        Log.d(
-            tag,
-            "CloseLoad source-chain function=" + functionName
+        val assignmentRegex = Regex(
+            """(?is)(?:\b(?:var|let|const)\s+)?""" +
+                escapedSourceRef +
+                """\s*=\s*(?:window\.)?([A-Za-z_$][A-Za-z0-9_$]*)\s*\("""
         )
 
+        val assignment = assignmentRegex.find(html)
+        if (assignment == null) return null
+
+        val functionName = assignment.groupValues.getOrNull(1)?.takeIf { it.isNotBlank() } ?: return null
         val callStart = assignment.range.last + 1
 
         var depth = 1
@@ -3440,899 +1665,297 @@ private class CloseLoadExtractor : ExtractorApi() {
 
         for (i in callStart until html.length) {
             val c = html[i]
-
             if (quote != null) {
-                if (escaped) {
-                    escaped = false
-                } else if (c == '\\') {
-                    escaped = true
-                } else if (c == quote) {
-                    quote = null
-                }
+                if (escaped) escaped = false
+                else if (c == '\\') escaped = true
+                else if (c == quote) quote = null
                 continue
             }
-
-            if (c == '\'' || c == '"') {
-                quote = c
-                continue
-            }
-
+            if (c == '\'' || c == '"') { quote = c; continue }
             when (c) {
                 '(' -> depth++
-                ')' -> {
-                    depth--
-                    if (depth == 0) {
-                        callEnd = i
-                        break
-                    }
-                }
+                ')' -> { depth--; if (depth == 0) { callEnd = i; break } }
             }
         }
 
-        if (callEnd < 0) {
-            Log.d(
-                tag,
-                "CloseLoad source-chain: çağrı parantezi kapanmadı function=" +
-                    functionName
-            )
-            return null
-        }
+        if (callEnd < 0) return null
 
-        val arguments =
-            html.substring(
-                callStart,
-                callEnd
-            ).trim()
-
+        val arguments = html.substring(callStart, callEnd).trim()
         val encodedParts: List<String> =
             if (arguments.trimStart().startsWith("[")) {
                 Regex("""(?s)["']((?:\\.|[^"'\\])*)["']""")
-                    .findAll(arguments)
-                    .map { it.groupValues[1] }
-                    .toList()
+                    .findAll(arguments).map { it.groupValues[1] }.toList()
             } else {
-                val splitMatch =
-                    Regex(
-                        """(?is)^\s*(["'])(.*?)\1\s*\.\s*split\(\s*(["'])(.*?)\3\s*\)\s*$"""
-                    ).matchEntire(arguments)
-
+                val splitMatch = Regex(
+                    """(?is)^\s*(["'])(.*?)\1\s*\.\s*split\(\s*(["'])(.*?)\3\s*\)\s*$"""
+                ).matchEntire(arguments)
                 if (splitMatch != null) {
-                    splitMatch.groupValues[2]
-                        .split(splitMatch.groupValues[4])
-                        .toList()
-                } else {
-                    emptyList()
-                }
+                    splitMatch.groupValues[2].split(splitMatch.groupValues[4]).toList()
+                } else emptyList()
             }
 
-        if (encodedParts.isEmpty()) {
-            Log.d(
-                tag,
-                "CloseLoad source-chain: encoded parçalar çözülemedi args=" +
-                    arguments.take(1200)
-            )
-            return null
-        }
+        if (encodedParts.isEmpty()) return null
 
-        Log.d(
-            tag,
-            "CloseLoad source-chain encodedParts=" +
-                encodedParts.size +
-                " firstLen=" +
-                (encodedParts.firstOrNull()?.length ?: 0)
-        )
+        val functionMatch = Regex(
+            """(?is)(?:\bfunction\s+""" + Regex.escape(functionName) +
+                """\s*\([^)]*\)\s*\{|\b(?:var|let|const)\s+""" +
+                Regex.escape(functionName) +
+                """\s*=\s*function\s*\([^)]*\)\s*\{)"""
+        ).find(html) ?: return null
 
-        val functionMatch =
-            Regex(
-                """(?is)(?:\bfunction\s+""" +
-                    Regex.escape(functionName) +
-                    """\s*\([^)]*\)\s*\{|\b(?:var|let|const)\s+""" +
-                    Regex.escape(functionName) +
-                    """\s*=\s*function\s*\([^)]*\)\s*\{)"""
-            )
-                .find(html)
-
-        if (functionMatch == null) {
-            Log.d(
-                tag,
-                "CloseLoad source-chain: function gövdesi bulunamadı function=" +
-                    functionName
-            )
-            return null
-        }
-
-        val braceStart =
-            html.indexOf(
-                '{',
-                functionMatch.range.last
-            )
-
+        val braceStart = html.indexOf('{', functionMatch.range.last)
         if (braceStart < 0) return null
 
-        depth = 0
-        quote = null
-        escaped = false
+        depth = 0; quote = null; escaped = false
         var bodyEnd = -1
-
         for (i in braceStart until html.length) {
             val c = html[i]
-
             if (quote != null) {
-                if (escaped) {
-                    escaped = false
-                } else if (c == '\\') {
-                    escaped = true
-                } else if (c == quote) {
-                    quote = null
-                }
+                if (escaped) escaped = false
+                else if (c == '\\') escaped = true
+                else if (c == quote) quote = null
                 continue
             }
-
-            if (c == '\'' || c == '"') {
-                quote = c
-                continue
-            }
-
+            if (c == '\'' || c == '"') { quote = c; continue }
             when (c) {
                 '{' -> depth++
-                '}' -> {
-                    depth--
-                    if (depth == 0) {
-                        bodyEnd = i
-                        break
-                    }
-                }
+                '}' -> { depth--; if (depth == 0) { bodyEnd = i; break } }
             }
         }
 
-        if (bodyEnd < 0) {
-            Log.d(
-                tag,
-                "CloseLoad source-chain: function gövdesi kapanmadı function=" +
-                    functionName
-            )
-            return null
-        }
+        if (bodyEnd < 0) return null
 
-        val body =
-            html.substring(
-                braceStart + 1,
-                bodyEnd
-            )
+        val body = html.substring(braceStart + 1, bodyEnd)
+        val decoded = decodeCloseLoadFunctionBody(body, encodedParts)
+        if (decoded.isNullOrBlank()) return null
 
-        Log.d(
-            tag,
-            "CloseLoad source-chain function body=" +
-                body
-                    .replace('\n', ' ')
-                    .replace('\r', ' ')
-                    .take(2200)
-        )
-
-        val decoded =
-            decodeCloseLoadFunctionBody(
-                body,
-                encodedParts
-            )
-
-        if (decoded.isNullOrBlank()) {
-            Log.d(
-                tag,
-                "CloseLoad source-chain decoder sonuç üretmedi function=" +
-                    functionName
-            )
-            return null
-        }
-
-        Log.d(
-            tag,
-            "CloseLoad gerçek function decoded=" +
-                decoded.take(2000)
-        )
-
-        val media =
-            Regex(
-                """https?://[^\s"'<>|]+"""
-            )
-                .findAll(decoded)
-                .map {
-                    it.value.trimEnd(
-                        ')',
-                        ']',
-                        '}',
-                        ';',
-                        ','
-                    )
-                }
-                .firstOrNull {
-                    val lower = it.lowercase()
-
-                    lower.contains(".m3u8") ||
-                        lower.contains(".mp4") ||
-                        lower.contains("master.txt") ||
-                        lower.contains("/hls/") ||
-                        lower.contains("/hls2/")
-                }
-
-        if (!media.isNullOrBlank()) {
-            Log.d(
-                tag,
-                "CloseLoad source-chain MEDIA=" + media
-            )
-        } else {
-            Log.d(
-                tag,
-                "CloseLoad source-chain decoded içinde medya URL bulunamadı"
-            )
-        }
+        val media = Regex("""https?://[^\s"'<>|]+""")
+            .findAll(decoded)
+            .map { it.value.trimEnd(')', ']', '}', ';', ',') }
+            .firstOrNull {
+                val lower = it.lowercase()
+                lower.contains(".m3u8") || lower.contains(".mp4") ||
+                    lower.contains("master.txt") ||
+                    lower.contains("/hls/") || lower.contains("/hls2/")
+            }
 
         return media
     }
 
-    private fun decodeNative(
-        html: String,
-    ): String? {
+    private fun decodeNative(html: String): String? {
         logCloseLoadStructure(html)
 
         decodeCloseLoadSourceChain(html)?.let {
-            Log.d(
-                "FILMMAKINESI",
-                "CloseLoad source-chain decoded=" + it
-            )
+            Log.d("FILMMAKINESI", "CloseLoad source-chain decoded=" + it)
             return it
         }
 
-        /*
-         * CloseLoad obfuscasyonu sayfadan sayfaya küçük JS biçim
-         * farklılıkları gösterebiliyor. Eski yaklaşım doğrudan
-         * "([..]) + iki ardışık var" düzenine bağımlıydı.
-         *
-         * Şimdi:
-         * - doğrudan [...] array literal'larını buluyoruz,
-         * - var/let/const ile tanımlanan string değerleri topluyoruz,
-         * - makul anahtar çiftlerini native decoder'a veriyoruz,
-         * - yalnızca gerçek medya URL'si üreten sonucu kabul ediyoruz.
-         */
-        val arrayRegex =
-            Regex(
-                """(?s)\[((?:\s*(?:["'][^"'\\]*(?:\\.[^"'\\]*)*["'])\s*,?)+)\s*\]"""
-            )
-
-        val stringVarRegex =
-            Regex(
-                """(?s)\b(?:var|let|const)\s+[A-Za-z_$][A-Za-z0-9_$]*\s*=\s*(["'])(.*?)\1\s*;?"""
-            )
-
-        val arrays =
-            arrayRegex
-                .findAll(html)
-                .distinctBy { it.value }
-                .toList()
-
-        val stringVars =
-            stringVarRegex
-                .findAll(html)
-                .map {
-                    it.groupValues[2]
-                }
-                .filter {
-                    it.isNotBlank()
-                }
-                .distinct()
-                .toList()
-
-        Log.d(
-            "FILMMAKINESI",
-            "CloseLoad decoder adayları: arrays=" +
-                arrays.size +
-                ", stringVars=" +
-                stringVars.size,
+        val arrayRegex = Regex(
+            """(?s)\[((?:\s*(?:["'][^"'\\]*(?:\\.[^"'\\]*)*["'])\s*,?)+)\s*\]"""
+        )
+        val stringVarRegex = Regex(
+            """(?s)\b(?:var|let|const)\s+[A-Za-z_$][A-Za-z0-9_$]*\s*=\s*(["'])(.*?)\1\s*;?"""
         )
 
-        if (arrays.isEmpty() || stringVars.size < 2) {
-            return null
-        }
+        val arrays = arrayRegex.findAll(html).distinctBy { it.value }.toList()
+        val stringVars = stringVarRegex.findAll(html)
+            .map { it.groupValues[2] }
+            .filter { it.isNotBlank() }
+            .distinct()
+            .toList()
 
-        val mediaRegex =
-            Regex(
-                """https?://[^\s"'<>|]+""",
-                RegexOption.IGNORE_CASE,
-            )
+        if (arrays.isEmpty() || stringVars.size < 2) return null
 
-        val orderedKeys =
-            stringVars.sortedWith(
-                compareByDescending<String> {
-                    it.length in 15..40 &&
-                        it.all(Char::isLetterOrDigit)
-                }.thenByDescending {
-                    it.length
-                }
-            )
+        val mediaRegex = Regex("""https?://[^\s"'<>|]+""", RegexOption.IGNORE_CASE)
+        val orderedKeys = stringVars.sortedWith(
+            compareByDescending<String> {
+                it.length in 15..40 && it.all(Char::isLetterOrDigit)
+            }.thenByDescending { it.length }
+        )
 
-        val attempted =
-            HashSet<String>()
-
-        val decodedCandidates =
-            linkedMapOf<String, Int>()
+        val attempted = HashSet<String>()
+        val decodedCandidates = linkedMapOf<String, Int>()
 
         for (arrayMatch in arrays) {
-            val array =
-                arrayMatch.value
-
+            val array = arrayMatch.value
             for (i in orderedKeys.indices) {
-                val key1 =
-                    orderedKeys[i]
-
-                if (
-                    key1.length !in 8..64 ||
-                    key1.contains("\n") ||
-                    key1.contains("\r")
-                ) {
-                    continue
-                }
+                val key1 = orderedKeys[i]
+                if (key1.length !in 8..64 || key1.contains("\n") || key1.contains("\r")) continue
 
                 for (j in orderedKeys.indices) {
                     if (i == j) continue
+                    val key2 = orderedKeys[j]
+                    if (key2.length !in 2..20 || key2.contains("\n") || key2.contains("\r")) continue
 
-                    val key2 =
-                        orderedKeys[j]
-
-                    if (
-                        key2.length !in 2..20 ||
-                        key2.contains("\n") ||
-                        key2.contains("\r")
-                    ) {
-                        continue
+                    val synthetic = buildString {
+                        append("("); append(array); append(");var a='")
+                        append(key1.replace("\\", "\\\\").replace("'", "\\'"))
+                        append("';var b='")
+                        append(key2.replace("\\", "\\\\").replace("'", "\\'"))
+                        append("';")
                     }
 
-                    val synthetic =
-                        buildString {
-                            append("(")
-                            append(array)
-                            append(");var a='")
-                            append(
-                                key1
-                                    .replace("\\", "\\\\")
-                                    .replace("'", "\\'")
-                            )
-                            append("';var b='")
-                            append(
-                                key2
-                                    .replace("\\", "\\\\")
-                                    .replace("'", "\\'")
-                            )
-                            append("';")
+                    if (!attempted.add(synthetic)) continue
+
+                    val decoded = decodeNativeRaw(synthetic) ?: continue
+                    val media = mediaRegex.findAll(decoded)
+                        .map { it.value.trimEnd(')', ']', '}', ';', ',') }
+                        .firstOrNull {
+                            val lower = it.lowercase()
+                            lower.contains(".m3u8") || lower.contains(".mp4") ||
+                                lower.contains("master.txt") ||
+                                lower.contains("/hls/") || lower.contains("/hls2/")
                         }
 
-                    if (!attempted.add(synthetic)) {
-                        continue
-                    }
-
-                    val decoded =
-                        decodeNativeRaw(synthetic)
-                            ?: continue
-
-                    val media =
-                        mediaRegex
-                            .findAll(decoded)
-                            .map {
-                                it.value.trimEnd(
-                                    ')',
-                                    ']',
-                                    '}',
-                                    ';',
-                                    ',',
-                                )
-                            }
-                            .firstOrNull {
-                                val lower =
-                                    it.lowercase()
-
-                                lower.contains(".m3u8") ||
-                                    lower.contains(".mp4") ||
-                                    lower.contains("master.txt") ||
-                                    lower.contains("/hls/") ||
-                                    lower.contains("/hls2/")
-                            }
-
                     if (!media.isNullOrBlank()) {
-                        decodedCandidates[media] =
-                            (decodedCandidates[media] ?: 0) + 1
-
-                        Log.d(
-                            "FILMMAKINESI",
-                            "CloseLoad decoder kombinasyon adayı=" +
-                                media +
-                                " arrayPos=" +
-                                arrayMatch.range.first,
-                        )
+                        decodedCandidates[media] = (decodedCandidates[media] ?: 0) + 1
                     }
                 }
             }
         }
 
         if (decodedCandidates.isNotEmpty()) {
-            val ordered =
-                decodedCandidates.entries
-                    .sortedWith(
-                        compareBy<Map.Entry<String, Int>> {
-                            it.value
-                        }.thenByDescending {
-                            val lower =
-                                it.key.lowercase()
-
-                            (
-                                lower.contains("m3u8") ||
-                                    lower.contains("/hls/") ||
-                                    lower.contains("/hls2/")
-                                )
-                        }
-                    )
-
-            Log.d(
-                "FILMMAKINESI",
-                "CloseLoad decoder tüm adaylar=" +
-                    ordered.joinToString(" | ") {
-                        it.key + " x" + it.value
-                    },
+            val ordered = decodedCandidates.entries.sortedWith(
+                compareBy<Map.Entry<String, Int>> { it.value }
+                    .thenByDescending {
+                        val lower = it.key.lowercase()
+                        lower.contains("m3u8") || lower.contains("/hls/") || lower.contains("/hls2/")
+                    }
             )
-
             return ordered.firstOrNull()?.key
         }
-
-        Log.e(
-            "FILMMAKINESI",
-            "CloseLoad decoder hiçbir medya adayı üretemedi",
-        )
 
         return null
     }
 
-    private fun decodeNativeRaw(
-        html: String,
-    ): String? {
-
+    private fun decodeNativeRaw(html: String): String? {
         return runCatching {
+            val arrayMatch = Regex(
+                """\(\[((?:["'][^"']+["'],?\s*)+)\]\)""",
+                setOf(RegexOption.DOT_MATCHES_ALL),
+            ).find(html) ?: return@runCatching null
 
-            /*
-             * Array içindeki string parçalarını birleştir.
-             *
-             * Örnek:
-             * (["abc","def","ghi"])
-             */
-            val arrayMatch =
-                Regex(
-                    """\(\[((?:["'][^"']+["'],?\s*)+)\]\)""",
-                    setOf(
-                        RegexOption.DOT_MATCHES_ALL,
-                    ),
-                ).find(html)
-                    ?: return@runCatching null
+            val arrayText = arrayMatch.groupValues.getOrNull(1) ?: return@runCatching null
+            var data = Regex("""["']([^"']+)["']""").findAll(arrayText)
+                .joinToString("") { it.groupValues[1] }
 
-            val arrayText =
-                arrayMatch.groupValues
-                    .getOrNull(1)
-                    ?: return@runCatching null
+            if (data.isBlank()) return@runCatching null
 
-            var data =
-                Regex(
-                    """["']([^"']+)["']"""
-                )
-                    .findAll(arrayText)
-                    .joinToString("") {
-                        it.groupValues[1]
-                    }
+            val keysMatch = Regex(
+                """var\s+[A-Za-z0-9_]+\s*=\s*["']([^"']+)["'];\s*var\s+[A-Za-z0-9_]+\s*=\s*["']([^"']+)["'];""",
+                RegexOption.DOT_MATCHES_ALL,
+            ).find(html)
 
-            if (
-                data.isBlank()
-            ) {
-                return@runCatching null
+            var key1 = keysMatch?.groupValues?.getOrNull(1)
+            var key2 = keysMatch?.groupValues?.getOrNull(2)
+
+            if (key1.isNullOrBlank() || key2.isNullOrBlank()) {
+                val vars = Regex("""var\s+[A-Za-z0-9_]+\s*=\s*["']([^"']+)["'];?""")
+                    .findAll(html).map { it.groupValues[1] }.toList()
+
+                key1 = vars.firstOrNull { it.length in 15..35 && it.all(Char::isLetterOrDigit) }
+                key2 = vars.firstOrNull { it.length in 2..8 && it.all(Char::isLetter) }
             }
 
-            /*
-             * İki anahtar değişkeni.
-             */
-            val keysMatch =
-                Regex(
-                    """var\s+[A-Za-z0-9_]+\s*=\s*["']([^"']+)["'];\s*var\s+[A-Za-z0-9_]+\s*=\s*["']([^"']+)["'];""",
-                    RegexOption.DOT_MATCHES_ALL,
-                ).find(html)
+            val k1 = key1 ?: return@runCatching null
+            val k2 = key2 ?: return@runCatching null
 
-            var key1 =
-                keysMatch
-                    ?.groupValues
-                    ?.getOrNull(1)
-
-            var key2 =
-                keysMatch
-                    ?.groupValues
-                    ?.getOrNull(2)
-
-            /*
-             * Daha esnek fallback:
-             * İlk uzun alfanümerik var + hemen sonraki kısa var.
-             */
-            if (
-                key1.isNullOrBlank() ||
-                key2.isNullOrBlank()
-            ) {
-                val vars =
-                    Regex(
-                        """var\s+[A-Za-z0-9_]+\s*=\s*["']([^"']+)["'];?"""
-                    )
-                        .findAll(html)
-                        .map {
-                            it.groupValues[1]
-                        }
-                        .toList()
-
-                val firstKey =
-                    vars.firstOrNull {
-                        it.length in 15..35 &&
-                            it.all { c ->
-                                c.isLetterOrDigit()
-                            }
-                    }
-
-                val secondKey =
-                    vars.firstOrNull {
-                        it.length in 2..8 &&
-                            it.all { c ->
-                                c.isLetter()
-                            }
-                    }
-
-                key1 = firstKey
-                key2 = secondKey
+            var hashA = 0
+            var hashB = 0
+            for (i in k1.indices) {
+                val code = k1[i].code
+                hashA = (hashA * 31 + code) % 251
+                hashB = (hashB xor (code + i)) and 255
             }
 
-            val k1 =
-                key1
-                    ?: return@runCatching null
+            val xorStart = (hashA + hashB) % 256
+            val step = (hashA % 13) + 3
+            var seed = ((hashA * 256 + hashB) % 65521) + 1
 
-            val k2 =
-                key2
-                    ?: return@runCatching null
-
-            /*
-             * Key1 hash.
-             */
-            var hashA =
-                0
-
-            var hashB =
-                0
-
-            for (
-                i in k1.indices
-            ) {
-                val code =
-                    k1[i].code
-
-                hashA =
-                    (
-                        hashA * 31 +
-                            code
-                        ) % 251
-
-                hashB =
-                    (
-                        hashB xor (
-                            code + i
-                            )
-                        ) and 255
-            }
-
-            val xorStart =
-                (
-                    hashA +
-                        hashB
-                    ) % 256
-
-            val step =
-                (
-                    hashA % 13
-                    ) + 3
-
-            var seed =
-                (
-                    (
-                        hashA * 256 +
-                            hashB
-                        ) % 65521
-                    ) + 1
-
-            /*
-             * key2 işlemlerini tersten uygula.
-             */
-            for (
-                i in k2.length - 1 downTo 0
-            ) {
-
-                when (
-                    val op =
-                        k2[i]
-                ) {
-
+            for (i in k2.length - 1 downTo 0) {
+                when (val op = k2[i]) {
                     'b' -> {
-                        var padded =
-                            data
-
-                        val missing =
-                            padded.length % 4
-
-                        if (
-                            missing != 0
-                        ) {
-                            padded +=
-                                "=".repeat(
-                                    4 - missing
-                                )
+                        var padded = data
+                        val missing = padded.length % 4
+                        if (missing != 0) padded += "=".repeat(4 - missing)
+                        val bytes = try {
+                            Base64.decode(padded, Base64.DEFAULT)
+                        } catch (_: Throwable) {
+                            java.util.Base64.getDecoder().decode(padded)
                         }
-
-                        val bytes =
-                            try {
-                                Base64.decode(
-                                    padded,
-                                    Base64.DEFAULT,
-                                )
-                            } catch (
-                                _: Throwable
-                            ) {
-                                java.util.Base64
-                                    .getDecoder()
-                                    .decode(
-                                        padded
-                                    )
-                            }
-
-                        data =
-                            String(
-                                bytes,
-                                Charsets.ISO_8859_1,
-                            )
+                        data = String(bytes, Charsets.ISO_8859_1)
                     }
-
-                    'v' -> {
-                        data =
-                            data.reversed()
-                    }
-
+                    'v' -> data = data.reversed()
                     else -> {
-                        val shift =
-                            (
-                                26 -
-                                    (
-                                        (
-                                            op.code -
-                                                64
-                                            ) % 26
-                                        )
-                                ) % 26
-
-                        val builder =
-                            StringBuilder(
-                                data.length
-                            )
-
-                        for (
-                            char in data
-                        ) {
-
-                            val code =
-                                char.code
-
-                            if (
-                                code in 65..90
-                            ) {
-                                builder.append(
-                                    (
-                                        (
-                                            code -
-                                                65 +
-                                                shift
-                                            ) % 26 +
-                                            65
-                                        ).toChar()
-                                )
-                            } else if (
-                                code in 97..122
-                            ) {
-                                builder.append(
-                                    (
-                                        (
-                                            code -
-                                                97 +
-                                                shift
-                                            ) % 26 +
-                                            97
-                                        ).toChar()
-                                )
-                            } else {
-                                builder.append(
-                                    char
-                                )
-                            }
+                        val shift = (26 - ((op.code - 64) % 26)) % 26
+                        val builder = StringBuilder(data.length)
+                        for (char in data) {
+                            val code = char.code
+                            if (code in 65..90) builder.append(((code - 65 + shift) % 26 + 65).toChar())
+                            else if (code in 97..122) builder.append(((code - 97 + shift) % 26 + 97).toChar())
+                            else builder.append(char)
                         }
-
-                        data =
-                            builder.toString()
+                        data = builder.toString()
                     }
                 }
             }
 
-            /*
-             * Shuffle indexleri.
-             */
-            val length =
-                data.length
-
-            val indexes =
-                IntArray(length)
-
-            for (
-                i in length - 1 downTo 1
-            ) {
-                seed =
-                    (
-                        seed * 75 +
-                            74
-                        ) % 65537
-
-                indexes[i] =
-                    seed %
-                        (i + 1)
+            val length = data.length
+            val indexes = IntArray(length)
+            for (i in length - 1 downTo 1) {
+                seed = (seed * 75 + 74) % 65537
+                indexes[i] = seed % (i + 1)
             }
 
-            val chars =
-                data.toCharArray()
-
-            for (
-                i in 1 until length
-            ) {
-                val target =
-                    indexes[i]
-
-                val temp =
-                    chars[i]
-
-                chars[i] =
-                    chars[target]
-
-                chars[target] =
-                    temp
+            val chars = data.toCharArray()
+            for (i in 1 until length) {
+                val target = indexes[i]
+                val temp = chars[i]
+                chars[i] = chars[target]
+                chars[target] = temp
             }
+            data = String(chars)
 
-            data =
-                String(chars)
-
-            /*
-             * Final XOR.
-             */
-            var state =
-                xorStart
-
-            val output =
-                StringBuilder(
-                    data.length
-                )
-
-            for (
-                i in data.indices
-            ) {
-
-                val code =
-                    data[i].code
-
-                state =
-                    (
-                        state +
-                            step
-                        ) % 256
-
-                output.append(
-                    (
-                        code xor state
-                        ).toChar()
-                )
-
-                state =
-                    (
-                        state +
-                            code
-                        ) % 256
+            var state = xorStart
+            val output = StringBuilder(data.length)
+            for (i in data.indices) {
+                val code = data[i].code
+                state = (state + step) % 256
+                output.append((code xor state).toChar())
+                state = (state + code) % 256
             }
 
             output.toString()
-
         }.getOrNull()
     }
 
-    private fun processSubtitles(
-        html: String,
-        subtitleCallback: (SubtitleFile) -> Unit,
-    ) {
+    private fun processSubtitles(html: String, subtitleCallback: (SubtitleFile) -> Unit) {
+        val direct = Regex(
+            """["']file["']\s*:\s*["'](https?:[^"']+\.vtt[^"']*)["'][^}]*["']label["']\s*:\s*["']([^"']+)["']""",
+            RegexOption.IGNORE_CASE,
+        )
 
-        val direct =
-            Regex(
-                """["']file["']\s*:\s*["'](https?:[^"']+\.vtt[^"']*)["'][^}]*["']label["']\s*:\s*["']([^"']+)["']""",
-                RegexOption.IGNORE_CASE,
-            )
-
-        direct.findAll(
-            html
-        ).forEach {
-
-            val url =
-                it.groupValues[1]
-                    .replace(
-                        "\\/",
-                        "/",
-                    )
-
-            val label =
-                it.groupValues[2]
-                    .ifBlank {
-                        "Altyazı"
-                    }
-
-            if (
-                url.startsWith(
-                    "http",
-                    true,
-                )
-            ) {
-                subtitleCallback(
-                    SubtitleFile(
-                        lang = label,
-                        url = url,
-                    )
-                )
+        direct.findAll(html).forEach {
+            val url = it.groupValues[1].replace("\\/", "/")
+            val label = it.groupValues[2].ifBlank { "Altyazı" }
+            if (url.startsWith("http", true)) {
+                subtitleCallback(SubtitleFile(lang = label, url = url))
             }
         }
 
-        /*
-         * Daha basit VTT fallback.
-         */
         Regex(
             """https?://[^"'<>\\s]+\.vtt(?:\?[^"'<>\\s]*)?""",
             RegexOption.IGNORE_CASE,
-        )
-            .findAll(html)
-            .map {
-                it.value.replace(
-                    "\\/",
-                    "/",
-                )
-            }
+        ).findAll(html)
+            .map { it.value.replace("\\/", "/") }
             .distinct()
             .forEach { url ->
-
                 subtitleCallback(
                     SubtitleFile(
                         lang = when {
-                            url.contains(
-                                "/tr",
-                                true,
-                            ) ||
-                                url.contains(
-                                    "tur",
-                                    true,
-                                ) ->
-                                "Turkish"
-
-                            url.contains(
-                                "/en",
-                                true,
-                            ) ||
-                                url.contains(
-                                    "eng",
-                                    true,
-                                ) ->
-                                "English"
-
-                            else ->
-                                "Subtitle"
+                            url.contains("/tr", true) || url.contains("tur", true) -> "Turkish"
+                            url.contains("/en", true) || url.contains("eng", true) -> "English"
+                            else -> "Subtitle"
                         },
                         url = url,
                     )
@@ -4340,80 +1963,33 @@ private class CloseLoadExtractor : ExtractorApi() {
             }
     }
 
-    private fun extractDirectMedia(
-        html: String,
-    ): List<String> {
-
-        val result =
-            LinkedHashSet<String>()
+    private fun extractDirectMedia(html: String): List<String> {
+        val result = LinkedHashSet<String>()
 
         Regex(
             """https?://[^"'<>\s]+(?:\.m3u8|/master\.txt)(?:\?[^"'<>\s]*)?""",
             RegexOption.IGNORE_CASE,
-        )
-            .findAll(html)
-            .forEach {
-                result.add(
-                    it.value.replace(
-                        "\\/",
-                        "/",
-                    )
-                )
-            }
+        ).findAll(html).forEach { result.add(it.value.replace("\\/", "/")) }
 
         Regex(
             """https?://[^"'<>\s]+\.mp4(?:\?[^"'<>\s]*)?""",
             RegexOption.IGNORE_CASE,
-        )
-            .findAll(html)
-            .forEach {
-                result.add(
-                    it.value.replace(
-                        "\\/",
-                        "/",
-                    )
-                )
-            }
+        ).findAll(html).forEach { result.add(it.value.replace("\\/", "/")) }
 
-        return result
-            .filterNot {
-                it.contains(
-                    "fragman",
-                    true,
-                ) ||
-                    it.contains(
-                        "trailer",
-                        true,
-                    )
-            }
-            .toList()
+        return result.filterNot {
+            it.contains("fragman", true) || it.contains("trailer", true)
+        }.toList()
     }
 
-    private fun detectQuality(
-        url: String,
-    ): Int {
-        val lower =
-            url.lowercase()
-
+    private fun detectQuality(url: String): Int {
+        val lower = url.lowercase()
         return when {
-            "2160" in lower ||
-                "4k" in lower ->
-                Qualities.P2160.value
-
-            "1440" in lower ->
-                Qualities.P1440.value
-
-            "1080" in lower ->
-                Qualities.P1080.value
-
-            "720" in lower ->
-                Qualities.P720.value
-
-            "480" in lower ->
-                Qualities.P480.value
-
-            else ->
-                Qualities.Unknown.value
+            "2160" in lower || "4k" in lower -> Qualities.P2160.value
+            "1440" in lower -> Qualities.P1440.value
+            "1080" in lower -> Qualities.P1080.value
+            "720" in lower -> Qualities.P720.value
+            "480" in lower -> Qualities.P480.value
+            else -> Qualities.Unknown.value
         }
     }
 }
