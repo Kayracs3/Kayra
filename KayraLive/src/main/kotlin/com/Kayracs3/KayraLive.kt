@@ -63,11 +63,6 @@ class KayraLive(private val context: Context) : MainAPI() {
         private const val USER_AGENT =
             "Mozilla/5.0 (Linux; Android 12) AppleWebKit/537.36 Chrome/120.0.0.0 Mobile Safari/537.36"
 
-        // Explicit adult-labelled entries are excluded; ordinary channel categories remain available.
-        private val RESTRICTED_LABEL = Regex(
-            """(?i)(?:^|[^a-z0-9])(?:18\s*\+|xxx|adult|adults|yetişkin|erotik|porn(?:o)?|porno|erotic|sex|playboy|hustler|brazzers|penthouse)(?:$|[^a-z0-9])"""
-        )
-
         private val ATTRIBUTE = Regex(
             """([A-Za-z0-9_-]+)\s*=\s*(?:"([^"]*)"|'([^']*)')"""
         )
@@ -76,9 +71,6 @@ class KayraLive(private val context: Context) : MainAPI() {
             ATTRIBUTE.findAll(line).firstOrNull {
                 it.groupValues[1].equals(key, ignoreCase = true)
             }?.let { it.groupValues[2].ifBlank { it.groupValues[3] } }
-
-        private fun isRestricted(name: String, group: String, tvgName: String): Boolean =
-            RESTRICTED_LABEL.containsMatchIn("$name $group $tvgName")
 
         private fun queryParameters(uri: URI): Map<String, String> =
             uri.rawQuery.orEmpty()
@@ -396,17 +388,12 @@ class KayraLive(private val context: Context) : MainAPI() {
             println("KayraLive: Xtream kategori isteği başarısız: ${e::class.simpleName}")
             throw ErrorLoadingException("Xtream canlı kategori listesi alınamadı")
         }
-        val restrictedCategoryIds = mutableSetOf<String>()
         val categoryNames = buildMap {
             for (index in 0 until categories.length()) {
                 val item = categories.optJSONObject(index) ?: continue
                 val id = jsonText(item, "category_id") ?: continue
                 val title = jsonText(item, "category_name") ?: continue
-                if (isRestricted(title, title, title)) {
-                    restrictedCategoryIds.add(id)
-                } else {
-                    put(id, title)
-                }
+                put(id, title)
             }
         }
 
@@ -419,8 +406,6 @@ class KayraLive(private val context: Context) : MainAPI() {
         var skippedMissingName = 0
         var skippedMissingId = 0
         var skippedInvalidId = 0
-        var skippedRestrictedCategory = 0
-        var skippedRestrictedName = 0
         var skippedInvalidUrl = 0
 
         for (index in 0 until streams.length()) {
@@ -445,22 +430,12 @@ class KayraLive(private val context: Context) : MainAPI() {
             }
 
             val categoryId = jsonText(item, "category_id").orEmpty()
-            if (categoryId.isNotBlank() && categoryId in restrictedCategoryIds) {
-                skippedRestrictedCategory++
-                continue
-            }
-
             // Keep every stream with a usable category label. Providers sometimes
             // return a stream category ID that is absent from get_live_categories.
             val group = categoryNames[categoryId]
                 ?: jsonText(item, "category_name")
                 ?: categoryId.takeIf { it.isNotBlank() }?.let { "Diğer ($it)" }
                 ?: "Diğer"
-
-            if (isRestricted(name, group, name)) {
-                skippedRestrictedName++
-                continue
-            }
 
             val extension = jsonText(item, "container_extension")
                 ?.lowercase()
@@ -498,7 +473,6 @@ class KayraLive(private val context: Context) : MainAPI() {
             "KayraLive: Xtream teşhis raw=${streams.length()}, accepted=${channels.size}, " +
                 "invalidItem=$skippedInvalidItem, missingName=$skippedMissingName, " +
                 "missingId=$skippedMissingId, invalidId=$skippedInvalidId, " +
-                "restrictedCategory=$skippedRestrictedCategory, restrictedName=$skippedRestrictedName, " +
                 "invalidUrl=$skippedInvalidUrl, first=${sortedNames.firstOrNull().orEmpty()}, " +
                 "last=${sortedNames.lastOrNull().orEmpty()}"
         )
@@ -651,8 +625,6 @@ class KayraLive(private val context: Context) : MainAPI() {
                     val tvgName = attribute(info, "tvg-name").orEmpty()
                     val channelName = displayName.ifBlank { tvgName }.ifBlank { "Canlı Kanal" }
                     val group = currentGroup.ifBlank { "Diğer" }
-
-                    if (isRestricted(channelName, group, tvgName)) continue
 
                     val logo = attribute(info, "tvg-logo")
                         ?.let { safeHttpsUrl(it) }
