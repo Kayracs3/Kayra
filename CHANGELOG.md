@@ -1,5 +1,14 @@
 # Kayra Güncelleme Notları
 
+## 2026-11-29
+
+<!-- kayra-commit:5434665fdee38e71205a15119de15f7001f7ea27 -->
+### Fix FilmMakinesi Vidmoly and Vmbox HLS parsing
+
+- Etkilenen alanlar: FilmMakinesi
+- Commit: [5434665](https://github.com/Kayracs3/Kayra/commit/5434665fdee38e71205a15119de15f7001f7ea27)
+
+
 ## 2026-11-28
 
 <!-- kayra-commit:60224264a39fc344087f298402389f3c2c93bbec -->
