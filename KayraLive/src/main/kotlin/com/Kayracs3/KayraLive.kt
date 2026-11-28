@@ -523,7 +523,7 @@ class KayraLive(private val context: Context) : MainAPI() {
                         throw e
                     } catch (e: Exception) {
                         val safeMessage = e.message.orEmpty()
-                            .replace(Regex("(?i)(username|password)=([^&\\\\s]+)"), "$1=[redacted]")
+                            .replace(Regex("(?i)(username|password)=([^&\\s]+)"), "$1=[redacted]")
                         println(
                             "KayraLive: Xtream Player API başarısız: " +
                                 "${e::class.simpleName}: ${safeMessage.take(180)}"
