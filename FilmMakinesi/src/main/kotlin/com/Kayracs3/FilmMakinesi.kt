@@ -20,7 +20,7 @@ import java.net.URLEncoder
 
 class FilmMakinesi : MainAPI() {
 
-    override var mainUrl = "https://filmmakinesi.to"
+    override var mainUrl = "https://filmmakinesi.co"
     override var name = "FilmMakinesi"
     override var lang = "tr"
 
