@@ -1,5 +1,6 @@
 package com.Kayracs3
 
+import android.util.Log
 import com.lagradost.cloudstream3.ErrorLoadingException
 import com.lagradost.cloudstream3.HomePageResponse
 import com.lagradost.cloudstream3.LoadResponse
@@ -17,7 +18,10 @@ import com.lagradost.cloudstream3.newHomePageResponse
 import com.lagradost.cloudstream3.newMovieLoadResponse
 import com.lagradost.cloudstream3.newMovieSearchResponse
 import com.lagradost.cloudstream3.utils.ExtractorLink
+import com.lagradost.cloudstream3.utils.ExtractorLinkType
+import com.lagradost.cloudstream3.utils.Qualities
 import com.lagradost.cloudstream3.utils.loadExtractor
+import com.lagradost.cloudstream3.utils.newExtractorLink
 import org.jsoup.nodes.Document
 import org.jsoup.nodes.Element
 import java.net.URLEncoder
@@ -227,14 +231,135 @@ class FilmMakinesi : MainAPI() {
 
         var found = false
         embeds.forEach { embed ->
+            if (isLooseJwPlayerHost(embed)) {
+                Log.d("FILMMAKINESI", "Özel HLS ayrıştırması deneniyor: ${playerHost(embed)}")
+                val directFound = runCatching {
+                    extractInlineM3u8FromPlayer(embed, pageUrl, callback)
+                }.onFailure {
+                    Log.w("FILMMAKINESI", "Özel HLS ayrıştırma hatası: ${it.message}")
+                }.getOrDefault(false)
+
+                if (directFound) {
+                    found = true
+                } else {
+                    Log.w("FILMMAKINESI", "Player sayfasında doğrudan HLS bulunamadı: ${playerHost(embed)}")
+                }
+
+                // Bu hostlar tek tırnaklı JS nesnesi döndürebiliyor.
+                // Yerleşik JWPlayerHelper aynı içeriği hatalı JSON kabul ediyor.
+                // Hatalı extractor'a tekrar göndermiyoruz.
+                return@forEach
+            }
+
             runCatching {
                 loadExtractor(embed, pageUrl, subtitleCallback) { link ->
                     found = true
                     callback(link)
                 }
+            }.onFailure {
+                Log.w("FILMMAKINESI", "Extractor hatası (${playerHost(embed)}): ${it.message}")
             }
         }
         return found
+    }
+
+    /**
+     * Vidmoly/Vmbox player yanıtındaki HLS URL'lerini JSON olarak parse etmeden bulur.
+     * Desteklenen örnekler:
+     *   { "file": 'https://host/path/master.m3u8?...' }
+     *   { file: "https://host/path/master.m3u8" }
+     * Ayrıca script içine doğrudan gömülü .m3u8 URL'lerini yakalar.
+     */
+    private suspend fun extractInlineM3u8FromPlayer(
+        embedUrl: String,
+        pageUrl: String,
+        callback: (ExtractorLink) -> Unit,
+    ): Boolean {
+        val response = runCatching {
+            app.get(
+                embedUrl,
+                headers = requestHeaders + mapOf("Referer" to pageUrl),
+                referer = pageUrl,
+            )
+        }.getOrElse {
+            Log.w("FILMMAKINESI", "Player isteği başarısız (${playerHost(embedUrl)}): ${it.message}")
+            return false
+        }
+
+        Log.d("FILMMAKINESI", "Player HTTP ${response.code}: ${playerHost(embedUrl)}")
+
+        val html = response.text
+            .replace("\\/", "/")
+            .replace("\\u002F", "/", ignoreCase = true)
+            .replace("\\u003A", ":", ignoreCase = true)
+            .replace("\\u0026", "&", ignoreCase = true)
+            .replace("&amp;", "&", ignoreCase = true)
+
+        val candidates = LinkedHashSet<String>()
+        FILE_M3U8_REGEX.findAll(html).forEach { match ->
+            match.groupValues.getOrNull(1)?.let(candidates::add)
+        }
+        DIRECT_M3U8_REGEX.findAll(html).forEach { match ->
+            candidates.add(match.value)
+        }
+
+        val urls = candidates.map { raw ->
+            raw.trim().trimEnd(')', ']', '}', ';', ',', '"', '\\'', '.')
+        }.filter { url ->
+            url.startsWith("https://", ignoreCase = true) ||
+                url.startsWith("http://", ignoreCase = true)
+        }.distinct()
+
+        if (urls.isEmpty()) return false
+
+        val origin = runCatching {
+            val uri = java.net.URI(embedUrl)
+            "${uri.scheme}://${uri.host}"
+        }.getOrDefault(embedUrl.substringBefore("/", ""))
+
+        urls.forEachIndexed { index, mediaUrl ->
+            Log.d("FILMMAKINESI", "Player HLS bulundu #${index + 1}: ${playerHost(embedUrl)}")
+            callback(
+                newExtractorLink(
+                    source = name,
+                    name = "${playerHost(embedUrl)} HLS ${index + 1}",
+                    url = mediaUrl,
+                    type = ExtractorLinkType.M3U8,
+                ) {
+                    this.referer = embedUrl
+                    this.quality = detectQuality(mediaUrl)
+                    this.headers = requestHeaders + mapOf(
+                        "Referer" to embedUrl,
+                        "Origin" to origin,
+                    )
+                }
+            )
+        }
+        return true
+    }
+
+    private fun isLooseJwPlayerHost(url: String): Boolean {
+        val host = playerHost(url).lowercase()
+        return host.contains("vidmoly") ||
+            host.endsWith("vmbox.space") ||
+            host.endsWith("vmpx.online")
+    }
+
+    private fun playerHost(url: String): String = runCatching {
+        java.net.URI(url).host.orEmpty()
+    }.getOrDefault("unknown-player")
+
+    private fun detectQuality(url: String): Int {
+        val lower = url.lowercase()
+        return when {
+            "2160" in lower || "4k" in lower -> Qualities.P2160.value
+            "1440" in lower -> Qualities.P1440.value
+            "1080" in lower -> Qualities.P1080.value
+            "720" in lower -> Qualities.P720.value
+            "480" in lower -> Qualities.P480.value
+            "360" in lower -> Qualities.P360.value
+            else -> Qualities.Unknown.value
+        }
     }
 
     private fun cleanTitle(raw: String): String = raw.trim()
@@ -246,6 +371,13 @@ class FilmMakinesi : MainAPI() {
     companion object {
         private const val CARD_SELECTOR = ".posters-4-col a.poster"
         private const val MAX_ALTERNATE_PAGES = 3
+
+        private val FILE_M3U8_REGEX = Regex(
+            """(?is)(?:["']file["']|\\bfile)\\s*:\\s*["'](https?://[^"'\\s<>]+?\\.m3u8[^"'\\s<>]*)["']"""
+        )
+        private val DIRECT_M3U8_REGEX = Regex(
+            """(?i)https?://[^"'\\s<>\\\\]+?\\.m3u8(?:\\?[^"'\\s<>\\\\]*)?"""
+        )
 
         private val ROW_BASES = linkedMapOf(
             "Yeni Filmler" to "",
