@@ -258,7 +258,35 @@
       }
     },
     "FilmKutusu": {},
-    "FilmMakinesi": {},
+    "FilmMakinesi": {
+      "identityProfile": {
+        "title": "FilmMakinesi | En iyi 1080p Full HD film sitesi | Film izle",
+        "h1": "Film Makinesi | HD Film izle | Türkçe Dublaj Film izle",
+        "siteName": "Film Makinesi",
+        "description": "Film Makinesi'nde HD Dizi ve Film izle! 1080p Full HD, Türkçe dublaj ve Altyazı seçenekleriyle donmadan kesintisiz izleme keyfini yaşayın.",
+        "tokens": [
+          "1080p",
+          "altyaz",
+          "dizi",
+          "donmadan",
+          "dublaj",
+          "film",
+          "filmmakinesi",
+          "full",
+          "iyi",
+          "izle",
+          "izleme",
+          "kesintisiz",
+          "keyfini",
+          "makinesi",
+          "nde",
+          "secenekleriyle",
+          "sitesi",
+          "turkce",
+          "yasay"
+        ]
+      }
+    },
     "FilmModu": {
       "identityProfile": {
         "title": "Filmmodu: Film izle, 1080p Kalitesinde HD Film izle",
