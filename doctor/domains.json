@@ -309,7 +309,42 @@
         ]
       }
     },
-    "FilmizleHell": {},
+    "FilmizleHell": {
+      "identityProfile": {
+        "title": "Film izle Hell – Türkçe Dublaj ve Altyazılı Film İzle",
+        "h1": "Film izle",
+        "siteName": "Film izle Hell – Türkçe Dublaj ve Altyazılı Film İzle",
+        "description": "FilmizleHell.net’da en yeni vizyon filmleri ve unutulmaz klasikleri Türkçe dublaj ve Türkçe altyazılı seçeneklerle 1080p Full HD kalitede izleyin. IMDb puanına göre film arama, hızlı altyapı ve kesintisiz izleme deneyimi.",
+        "tokens": [
+          "1080p",
+          "altyap",
+          "altyaz",
+          "arama",
+          "deneyimi",
+          "dublaj",
+          "film",
+          "filmizlehell",
+          "filmleri",
+          "full",
+          "gore",
+          "hell",
+          "imdb",
+          "izle",
+          "izleme",
+          "izleyin",
+          "kalitede",
+          "kesintisiz",
+          "klasikleri",
+          "net",
+          "puan",
+          "seceneklerle",
+          "turkce",
+          "unutulmaz",
+          "vizyon",
+          "yeni"
+        ]
+      }
+    },
     "Flix": {
       "identityProfile": {
         "title": "Fixbet TV | Canlı Maç izle, Beinsports izle",
