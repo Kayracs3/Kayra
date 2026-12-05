@@ -257,7 +257,37 @@
         ]
       }
     },
-    "FilmKutusu": {},
+    "FilmKutusu": {
+      "identityProfile": {
+        "title": "Full HD Film İzle 2026 | Türkçe Dublaj ve Yeni Filmler",
+        "h1": "▶ Full HD Film İzle: 2026 Yeni Çıkan Filmler",
+        "siteName": "FilmKoridoru",
+        "description": "FilmKoridoru'nda 2026 yeni çıkan filmleri, Türkçe dublaj ve altyazılı seçenekleri, IMDb puanı, tür, oyuncu ve yapım yılı bilgileriyle keşfedin.",
+        "tokens": [
+          "2026",
+          "altyaz",
+          "bilgileriyle",
+          "dublaj",
+          "film",
+          "filmkoridoru",
+          "filmler",
+          "filmleri",
+          "full",
+          "imdb",
+          "izle",
+          "kan",
+          "kesfedin",
+          "nda",
+          "oyuncu",
+          "puan",
+          "secenekleri",
+          "tur",
+          "turkce",
+          "yap",
+          "yeni"
+        ]
+      }
+    },
     "FilmMakinesi": {
       "identityProfile": {
         "title": "FilmMakinesi | En iyi 1080p Full HD film sitesi | Film izle",
