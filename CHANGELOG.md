@@ -2,6 +2,15 @@
 
 ## 2026-12-06
 
+<!-- kayra-commit:e26cfa6e3f97191add48d30ac007d212c7ebca9e -->
+### Add CanliRadyoDinle radio plugin
+
+- Etkilenen alanlar: CanliRadyoDinle
+- Commit: [e26cfa6](https://github.com/Kayracs3/Kayra/commit/e26cfa6e3f97191add48d30ac007d212c7ebca9e)
+
+
+## 2026-12-06
+
 <!-- kayra-commit:3fc854cb8ac29c7ca1c06bde0e1be8bb8c230fe9 -->
 ### Add XtreamIPTV CloudStream plugin
 
