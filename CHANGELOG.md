@@ -2,6 +2,15 @@
 
 ## 2026-12-06
 
+<!-- kayra-commit:2f5c7bb6262723d10a5399eb561f6e863350ae0f -->
+### Update mainUrl to new DiziLife domain
+
+- Etkilenen alanlar: DiziLife
+- Commit: [2f5c7bb](https://github.com/Kayracs3/Kayra/commit/2f5c7bb6262723d10a5399eb561f6e863350ae0f)
+
+
+## 2026-12-06
+
 <!-- kayra-commit:46d4f030aeb8cd5168d2c6e86dabad7c5be20fd0 -->
 ### Update mainUrl to new DiziPalOrjinal site
 
