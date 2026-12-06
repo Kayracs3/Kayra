@@ -89,4 +89,8 @@ internal object XtreamSavedItemStore {
         }).take(30)
         write(context, HISTORY_KEY, updated)
     }
+
+    fun clearHistory(context: Context) {
+        write(context, HISTORY_KEY, emptyList())
+    }
 }

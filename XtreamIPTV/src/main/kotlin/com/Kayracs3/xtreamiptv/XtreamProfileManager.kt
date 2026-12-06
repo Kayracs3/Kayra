@@ -262,9 +262,23 @@ internal object XtreamM3uStore {
     private const val CHANNELS_KEY = "manual_m3u_channels"
 
     fun all(context: Context): List<XtreamM3uChannel> {
-        val raw = context.applicationContext
+        val preferences = context.applicationContext
             .getSharedPreferences(PREFS, Context.MODE_PRIVATE)
-            .getString(CHANNELS_KEY, "[]") ?: "[]"
+        val stored = preferences.getString(CHANNELS_KEY, null) ?: "[]"
+        val raw = if (stored.startsWith(XtreamSecureStorage.PREFIX)) {
+            XtreamSecureStorage.decrypt(context, stored)
+        } else {
+            runCatching { JSONArray(stored) }.getOrElse {
+                throw IllegalStateException("Kayıtlı M3U verisi okunamıyor.", it)
+            }
+            if (stored != "[]") {
+                val encrypted = XtreamSecureStorage.encrypt(context, stored)
+                if (!preferences.edit().putString(CHANNELS_KEY, encrypted).commit()) {
+                    throw IllegalStateException("M3U listesi güvenli alana taşınamadı.")
+                }
+            }
+            stored
+        }
         return runCatching {
             val array = JSONArray(raw)
             buildList {
@@ -301,11 +315,12 @@ internal object XtreamM3uStore {
                     .put("group", channel.group)
             )
         }
+        val encrypted = XtreamSecureStorage.encrypt(context, array.toString())
         context.applicationContext
             .getSharedPreferences(PREFS, Context.MODE_PRIVATE)
             .edit()
-            .putString(CHANNELS_KEY, array.toString())
-            .apply()
+            .putString(CHANNELS_KEY, encrypted)
+            .commit()
     }
 
     fun byId(context: Context, id: String): XtreamM3uChannel? =
@@ -322,11 +337,12 @@ internal object XtreamM3uStore {
         var pendingGroup = "İçe Aktarılan M3U"
 
         fun attribute(line: String, name: String): String {
-            val pattern = Regex("""" + name + """="([^"]*)"""", RegexOption.IGNORE_CASE)
+            val pattern = Regex(Regex.escape(name) + "=\"([^\"]*)\"", RegexOption.IGNORE_CASE)
             return pattern.find(line)?.groupValues?.getOrNull(1).orEmpty()
         }
 
-        playlist.lineSequence().forEach { rawLine ->
+        for (rawLine in playlist.lineSequence()) {
+            if (imported.size >= 5000) break
             val line = rawLine.trim().removePrefix("\uFEFF")
             when {
                 line.startsWith("#EXTINF", true) -> {
@@ -362,7 +378,6 @@ internal object XtreamM3uStore {
                     pendingGroup = "İçe Aktarılan M3U"
                 }
             }
-            if (imported.size >= 5000) return@forEach
         }
 
         if (imported.isEmpty()) {

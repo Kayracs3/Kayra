@@ -484,11 +484,15 @@ class XtreamIPTVProvider : MainAPI() {
             grouped.getOrPut(category) { mutableListOf() }.add(item)
         }
 
-        val savedCandidates = items.mapNotNull { index ->
-            mediaRoute(profile, index, kind)?.let { route ->
-                XtreamSavedItem(
-                    route.profileId, route.kind, route.id, route.extension,
-                    route.title, route.poster
+        val savedCandidates = buildList {
+            for (index in 0 until items.length()) {
+                val item = items.optJSONObject(index) ?: continue
+                val route = mediaRoute(profile, item, kind) ?: continue
+                add(
+                    XtreamSavedItem(
+                        route.profileId, route.kind, route.id, route.extension,
+                        route.title, route.poster
+                    )
                 )
             }
         }
@@ -519,14 +523,19 @@ class XtreamIPTVProvider : MainAPI() {
         val lines = mutableListOf<String>()
         for (index in 0 until entries.length()) {
             val item = entries.optJSONObject(index) ?: continue
-            val title = jsonText(item, "title").ifBlank { continue }
+            val title = jsonText(item, "title")
+            if (title.isBlank()) continue
             val start = jsonText(item, "start", "start_time")
             val end = jsonText(item, "end", "stop", "end_time")
             val description = jsonText(item, "description")
             val time = listOf(start, end).filter { it.isNotBlank() }.joinToString(" - ")
             val prefix = if (index == 0) "Yayın akışı" else "Sonraki"
-            lines.add(prefix + ": " + title + if (time.isBlank()) "" else " (" + time + ")" +
-                if (description.isBlank()) "" else "\n" + description.take(240))
+            val epgLine = buildString {
+                append(prefix).append(": ").append(title)
+                if (time.isNotBlank()) append(" (").append(time).append(")")
+                if (description.isNotBlank()) append("\n").append(description.take(240))
+            }
+            lines.add(epgLine)
         }
         return lines.takeIf { it.isNotEmpty() }?.joinToString("\n\n")
     }
@@ -694,7 +703,22 @@ class XtreamIPTVProvider : MainAPI() {
         val requestedPath = runCatching { URI(request.data).path.orEmpty() }.getOrDefault("")
         val section = requestedPath.substringAfterLast('/').lowercase()
         val profile = XtreamProfileStore.active(appContext)
-            ?: return diagnosticPage("Xtream IPTV hesabı eklenmemiş. Eklenti ayarlarından profil ekle.")
+        if (profile == null) {
+            if (section != "live" && section.isNotBlank()) {
+                return diagnosticPage("Film ve dizi kataloğu için Xtream profili eklemelisin.")
+            }
+            val m3uRows = XtreamM3uStore.all(appContext)
+                .groupBy { it.group.ifBlank { "Kendi M3U" } }
+                .mapNotNull { (group, channels) ->
+                    val items = channels.map(::createManualM3uResponse)
+                    if (items.isEmpty()) null else HomePageList("M3U • " + group, items, false)
+                }
+            return if (m3uRows.isEmpty()) {
+                diagnosticPage("Xtream profili veya M3U listesi eklenmemiş.")
+            } else {
+                newHomePageResponse(m3uRows, false)
+            }
+        }
 
         return try {
             validateAccount(profile)
@@ -906,6 +930,15 @@ class XtreamIPTVProvider : MainAPI() {
         callback: (ExtractorLink) -> Unit
     ): Boolean {
         val route = parseRoute(data) ?: return false
+        if (route.kind != "m3u") {
+            XtreamSavedItemStore.recordHistory(
+                appContext,
+                XtreamSavedItem(
+                    route.profileId, route.kind, route.id,
+                    route.extension, route.title, route.poster
+                )
+            )
+        }
 
         if (route.kind == "m3u") {
             val channel = XtreamM3uStore.byId(appContext, route.id)
