@@ -1,5 +1,38 @@
 # Kayra Güncelleme Notları
 
+## 2026-12-06
+
+<!-- kayra-commit:46d4f030aeb8cd5168d2c6e86dabad7c5be20fd0 -->
+### Update mainUrl to new DiziPalOrjinal site
+
+- Etkilenen alanlar: DiziPalOrjinal
+- Commit: [46d4f03](https://github.com/Kayracs3/Kayra/commit/46d4f030aeb8cd5168d2c6e86dabad7c5be20fd0)
+
+## 2026-12-05
+
+<!-- kayra-commit:7621a03f29c487a0acca105f168efa7c589151ec -->
+### Auto-update identity-verified provider domains
+
+- Etkilenen alanlar: Repo / CI
+- Commit: [7621a03](https://github.com/Kayracs3/Kayra/commit/7621a03f29c487a0acca105f168efa7c589151ec)
+
+## 2026-12-03
+
+<!-- kayra-commit:8e25ee72a85fadf2cf54f965d0961e182331d49f -->
+### Auto-update identity-verified provider domains
+
+- Etkilenen alanlar: Repo / CI
+- Commit: [8e25ee7](https://github.com/Kayracs3/Kayra/commit/8e25ee72a85fadf2cf54f965d0961e182331d49f)
+
+## 2026-11-29
+
+<!-- kayra-commit:f9b73f370e1a9f13970c147c951c2969dc1e1e59 -->
+### Auto-update identity-verified provider domains
+
+- Etkilenen alanlar: Repo / CI
+- Commit: [f9b73f3](https://github.com/Kayracs3/Kayra/commit/f9b73f370e1a9f13970c147c951c2969dc1e1e59)
+
+
 ## 2026-11-29
 
 <!-- kayra-commit:2d2a4db899c8c09064c24cd5951bb13b6dc84120 -->
