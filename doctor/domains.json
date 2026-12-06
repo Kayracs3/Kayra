@@ -904,6 +904,32 @@
           "yeni"
         ]
       }
-    }
+    },
+    "CanliRadyoDinle": {
+      "identityProfile": {
+        "title": "Radyo Dinle | canliradyodinle.fm",
+        "h1": "Radyo Dinle",
+        "siteName": "Radyo Dinle | canliradyodinle.fm",
+        "description": "Canlı radyo dinle markamız: canliradyodinle.fm ile yüzlerce radyo istasyonu canlı yayında. Hemen mobil dinle, kesintisiz frekansları keşfet!",
+        "tokens": [
+          "canl",
+          "canliradyodinle",
+          "dinle",
+          "frekanslar",
+          "hemen",
+          "ile",
+          "istasyonu",
+          "kesfet",
+          "kesintisiz",
+          "markam",
+          "mobil",
+          "nda",
+          "radyo",
+          "yay",
+          "yuzlerce"
+        ]
+      }
+    },
+    "XtreamIPTV": {}
   }
 }
