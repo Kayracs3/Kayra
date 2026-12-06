@@ -2,6 +2,15 @@
 
 ## 2026-12-06
 
+<!-- kayra-commit:eb3f8e1839a7e854603ba96eda28320b9b15509f -->
+### Harden Xtream imports and polish playback lists
+
+- Etkilenen alanlar: XtreamIPTV
+- Commit: [eb3f8e1](https://github.com/Kayracs3/Kayra/commit/eb3f8e1839a7e854603ba96eda28320b9b15509f)
+
+
+## 2026-12-06
+
 <!-- kayra-commit:663f4e3c879bf449f6a7579b74878d72fc70882e -->
 ### Secure Xtream profiles and expand IPTV features
 
