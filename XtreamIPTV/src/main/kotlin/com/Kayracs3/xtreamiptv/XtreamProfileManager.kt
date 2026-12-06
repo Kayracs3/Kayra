@@ -1118,7 +1118,7 @@ internal object XtreamProfileSettings {
         val count = XtreamM3uStore.all(context).count { it.sourceId == source.id }
         AlertDialog.Builder(context)
             .setTitle(source.name)
-            .setMessage(source.url.substringBefore('?') + "\nKanal sayısı: " + count)
+            .setMessage("Sunucu: " + sourceName(source.url) + "\nKanal sayısı: " + count)
             .setPositiveButton("Şimdi Yenile") { _, _ ->
                 refreshM3uSources(context, listOf(source))
             }
@@ -1352,7 +1352,8 @@ internal object XtreamProfileSettings {
                         name = channelName,
                         url = streamUrl,
                         logo = logoUrl,
-                        group = groupName
+                        group = groupName,
+                        sourceId = existing?.sourceId.orEmpty()
                     )
                 )
                 dialog.dismiss()
