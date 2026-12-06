@@ -2,6 +2,15 @@
 
 ## 2026-12-06
 
+<!-- kayra-commit:667595fe575c51c144d6454e382e590cb0dfc694 -->
+### Fix Xtream catalogue snapshot iteration
+
+- Etkilenen alanlar: XtreamIPTV
+- Commit: [667595f](https://github.com/Kayracs3/Kayra/commit/667595fe575c51c144d6454e382e590cb0dfc694)
+
+
+## 2026-12-06
+
 <!-- kayra-commit:eb3f8e1839a7e854603ba96eda28320b9b15509f -->
 ### Harden Xtream imports and polish playback lists
 
