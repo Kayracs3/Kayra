@@ -63,6 +63,27 @@
         "name": "AsyaWatch"
     },
     {
+        "iconUrl": "https://www.canliradyodinle.fm/favicon.ico",
+        "fileHash": "sha256-4f86889ee7e2bf24cd27871f78d65e54b33fe597a2b5dae1d1b863924953e743",
+        "apiVersion": 1,
+        "repositoryUrl": "https://github.com/Kayracs3/Kayra",
+        "fileSize": 48174,
+        "status": 1,
+        "language": "tr",
+        "authors": [
+            "Kayracs3",
+            "neoncs3"
+        ],
+        "tvTypes": [
+            "Live"
+        ],
+        "version": 1,
+        "internalName": "CanliRadyoDinle",
+        "description": "Canl\u0131 Radyo Dinle - T\u00fcrkiye ve d\u00fcnya radyo istasyonlar\u0131",
+        "url": "https://raw.githubusercontent.com/Kayracs3/Kayra/builds/CanliRadyoDinle.cs3",
+        "name": "CanliRadyoDinle"
+    },
+    {
         "iconUrl": "https://raw.githubusercontent.com/Kayracs3/Kayra/master/CineStream/icon.png",
         "fileHash": "sha256-762d3394087e86319c28b275633ea5fb43a5c90f648c0642399c0db42200596b",
         "apiVersion": 1,
