@@ -2,6 +2,15 @@
 
 ## 2026-12-06
 
+<!-- kayra-commit:69e776cb86dc54c5e50bfb0dc049dcbd0df8399f -->
+### XtreamIPTV kategori düğmesi importunu ekle
+
+- Etkilenen alanlar: XtreamIPTV
+- Commit: [69e776c](https://github.com/Kayracs3/Kayra/commit/69e776cb86dc54c5e50bfb0dc049dcbd0df8399f)
+
+
+## 2026-12-06
+
 <!-- kayra-commit:bbed44771667372627a63fc812422631c4d541ae -->
 ### XtreamIPTV kategori ayarlarına Tümünü Gizle ekle
 
