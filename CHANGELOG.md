@@ -2,6 +2,15 @@
 
 ## 2026-12-06
 
+<!-- kayra-commit:e626c82dd410ad72b81bc3a84f7daf9f58369982 -->
+### XtreamIPTV kategori görünürlük filtresini sağlamlaştır
+
+- Etkilenen alanlar: XtreamIPTV
+- Commit: [e626c82](https://github.com/Kayracs3/Kayra/commit/e626c82dd410ad72b81bc3a84f7daf9f58369982)
+
+
+## 2026-12-06
+
 <!-- kayra-commit:69e776cb86dc54c5e50bfb0dc049dcbd0df8399f -->
 ### XtreamIPTV kategori düğmesi importunu ekle
 
