@@ -663,13 +663,16 @@ class XtreamIPTVProvider : MainAPI() {
             grouped.getOrPut(category) { mutableListOf() }.add(item)
         }
 
-        val liveCandidates = streams.mapNotNull { item ->
-            val id = jsonText(item, "stream_id", "id")
-            if (!id.matches(Regex("[A-Za-z0-9_-]+"))) return@mapNotNull null
-            val title = jsonText(item, "name", "title").ifBlank { "Kanal " + id }
-            val poster = jsonText(item, "stream_icon", "cover", "logo")
-            val ext = jsonText(item, "container_extension").ifBlank { "ts" }
-            XtreamSavedItem(profile.id, "live", id, ext, title, poster)
+        val liveCandidates = buildList {
+            for (index in 0 until streams.length()) {
+                val item = streams.optJSONObject(index) ?: continue
+                val id = jsonText(item, "stream_id", "id")
+                if (!id.matches(Regex("[A-Za-z0-9_-]+"))) continue
+                val title = jsonText(item, "name", "title").ifBlank { "Kanal " + id }
+                val poster = jsonText(item, "stream_icon", "cover", "logo")
+                val ext = jsonText(item, "container_extension").ifBlank { "ts" }
+                add(XtreamSavedItem(profile.id, "live", id, ext, title, poster))
+            }
         }
         XtreamSavedItemStore.rememberCandidates(appContext, liveCandidates)
         XtreamHomeCategoryStore.rememberXtream(appContext, profile.id, grouped.keys)
