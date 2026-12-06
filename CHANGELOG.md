@@ -2,6 +2,15 @@
 
 ## 2026-12-06
 
+<!-- kayra-commit:e3984c52e85c1656bae6688e93dcf18e94d8be1d -->
+### Remove unwanted lists and add refreshable M3U sources
+
+- Etkilenen alanlar: XtreamIPTV
+- Commit: [e3984c5](https://github.com/Kayracs3/Kayra/commit/e3984c52e85c1656bae6688e93dcf18e94d8be1d)
+
+
+## 2026-12-06
+
 <!-- kayra-commit:667595fe575c51c144d6454e382e590cb0dfc694 -->
 ### Fix Xtream catalogue snapshot iteration
 
