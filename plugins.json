@@ -877,10 +877,10 @@
         "name": "WebDramaTurkey"
     },
     {
-        "fileHash": "sha256-1a39a09e615696b630b025578bcd599f63faaf7b584bd15df6b5bfd9607bd9c4",
+        "fileHash": "sha256-b309f70fe1e895f079104ba1f0bc4e7ec6fb997fea743adff443d1adc33d2179",
         "apiVersion": 1,
         "repositoryUrl": "https://github.com/Kayracs3/Kayra",
-        "fileSize": 64955,
+        "fileSize": 93563,
         "status": 1,
         "language": "tr",
         "authors": [
@@ -890,7 +890,7 @@
         "tvTypes": [
             "Live"
         ],
-        "version": 1,
+        "version": 2,
         "internalName": "XtreamIPTV",
         "description": "Xtream Codes IPTV - \u00e7oklu hesap profilleri, canl\u0131 TV ve ki\u015fisel M3U listeleri",
         "url": "https://raw.githubusercontent.com/Kayracs3/Kayra/builds/XtreamIPTV.cs3",
