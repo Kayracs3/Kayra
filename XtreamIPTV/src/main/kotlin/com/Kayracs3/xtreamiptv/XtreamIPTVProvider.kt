@@ -26,14 +26,16 @@ class XtreamIPTVProvider : MainAPI() {
     override val hasQuickSearch = true
     override val hasDownloadSupport = false
     override val instantLinkLoading = true
-    override val supportedTypes = setOf(TvType.Live)
+    override val supportedTypes = setOf(TvType.Live, TvType.Movie, TvType.TvSeries)
 
     private val userAgent =
         "Mozilla/5.0 (Linux; Android 13; Pixel 7) AppleWebKit/537.36 " +
             "(KHTML, like Gecko) Chrome/131.0.0.0 Mobile Safari/537.36"
 
     override val mainPage = mainPageOf(
-        "$mainUrl/catalog/live" to "Canlı TV"
+        "$mainUrl/catalog/live" to "Canlı TV",
+        "$mainUrl/catalog/movie" to "Filmler",
+        "$mainUrl/catalog/series" to "Diziler"
     )
 
     private data class CacheItem(val savedAt: Long, val body: String)
@@ -67,15 +69,63 @@ class XtreamIPTVProvider : MainAPI() {
     // CloudStream-facing URL follows KayraLive's proven pattern: a normal
     // HTTP stream-shaped URL. The private route payload is carried separately
     // as Base64 in LoadResponse.data, not in a custom URI scheme.
+    // This is an internal CloudStream route. Account credentials are never put in it.
     private fun routeLookupUrl(
         profile: XtreamProfile,
         id: String,
-        extension: String
+        extension: String,
+        kind: String = "live"
     ): String {
-        val user = Uri.encode(profile.username)
-        val password = Uri.encode(profile.password)
-        return profile.server.trimEnd('/') + "/live/" + user + "/" +
-            password + "/" + id + "." + extension
+        return mainUrl.trimEnd('/') + "/item/" + Uri.encode(profile.id) + "/" +
+            kind + "/" + id + "." + extension
+    }
+
+    private fun parseLookupUrl(url: String): Route? {
+        return runCatching {
+            val uri = URI(url)
+            val internalHost = URI(mainUrl).host.orEmpty()
+            if (!uri.host.equals(internalHost, true)) return null
+            val parts = uri.path.orEmpty().split('/').filter { it.isNotBlank() }
+            when {
+                parts.size >= 4 && parts[0] == "item" -> {
+                    val profileId = dec(parts[1])
+                    val kind = parts[2]
+                    val media = parts[3]
+                    val id = media.substringBeforeLast('.', media)
+                    val extension = media.substringAfterLast('.', "ts").lowercase()
+                    if (kind !in setOf("live", "movie", "series", "vod") ||
+                        !profileId.matches(Regex("[A-Za-z0-9_-]{1,80}")) ||
+                        !id.matches(Regex("[A-Za-z0-9_-]+")) ||
+                        !extension.matches(Regex("[A-Za-z0-9]{1,8}"))
+                    ) return null
+                    val cached = routeCache[url]
+                    Route(
+                        profileId = profileId,
+                        kind = kind,
+                        id = id,
+                        extension = extension,
+                        title = cached?.title ?: "IPTV",
+                        poster = cached?.poster.orEmpty(),
+                        directSource = ""
+                    )
+                }
+                parts.size >= 2 && parts[0] == "m3u" -> {
+                    val channelId = dec(parts[1])
+                    val channel = XtreamM3uStore.byId(appContext, channelId) ?: return null
+                    val cached = routeCache[url]
+                    Route(
+                        profileId = "",
+                        kind = "m3u",
+                        id = channel.id,
+                        extension = cached?.extension ?: "ts",
+                        title = channel.name,
+                        poster = channel.logo,
+                        directSource = ""
+                    )
+                }
+                else -> null
+            }
+        }.getOrNull()
     }
 
     private fun encodeRoute(route: Route): String {
@@ -86,7 +136,6 @@ class XtreamIPTVProvider : MainAPI() {
             .put("extension", route.extension)
             .put("title", route.title)
             .put("poster", route.poster)
-            .put("directSource", route.directSource)
             .toString()
         return Base64.encodeToString(
             payload.toByteArray(Charsets.UTF_8),
@@ -108,8 +157,8 @@ class XtreamIPTVProvider : MainAPI() {
             val kind = json.optString("kind").trim()
             val id = json.optString("id").trim()
             val extension = json.optString("extension").trim().lowercase().ifBlank { "ts" }
-            if (kind !in setOf("live", "m3u") ||
-                (kind == "live" && (
+            if (kind !in setOf("live", "m3u", "movie", "series", "vod") ||
+                (kind != "m3u" && (
                     profileId.isBlank() ||
                         !profileId.matches(Regex("[A-Za-z0-9_-]{1,80}"))
                     )) ||
@@ -131,7 +180,7 @@ class XtreamIPTVProvider : MainAPI() {
 
 
     private fun manualM3uLookupUrl(channel: XtreamM3uChannel): String {
-        return "https://m3u.kayra.invalid/channel/" + channel.id
+        return mainUrl.trimEnd('/') + "/m3u/" + Uri.encode(channel.id)
     }
 
     private fun createManualM3uResponse(channel: XtreamM3uChannel): LiveSearchResponse {
@@ -233,6 +282,7 @@ class XtreamIPTVProvider : MainAPI() {
         val keys = when (action) {
             "get_live_categories" -> listOf("categories", "data", "results", "result", "items")
             "get_live_streams" -> listOf("streams", "live_streams", "channels", "data", "results", "result", "items")
+            "get_short_epg" -> listOf("epg_list", "data", "results", "result", "items")
             else -> listOf("data", "results", "result", "items")
         }
 
@@ -358,6 +408,164 @@ class XtreamIPTVProvider : MainAPI() {
         return listOf(preferred, "m3u8", "ts").distinct()
     }
 
+
+    private suspend fun apiObject(
+        profile: XtreamProfile,
+        action: String,
+        extra: Map<String, String> = emptyMap()
+    ): JSONObject {
+        val raw = apiText(profile, action, extra)
+        val root = runCatching { JSONObject(raw) }.getOrElse {
+            throw ErrorLoadingException("IPTV sunucusu " + action + " için geçerli JSON döndürmedi.")
+        }
+        return root
+    }
+
+    private fun mediaRoute(
+        profile: XtreamProfile,
+        item: JSONObject,
+        kind: String
+    ): Route? {
+        val id = if (kind == "series") {
+            jsonText(item, "series_id", "id")
+        } else {
+            jsonText(item, "stream_id", "id")
+        }
+        if (!id.matches(Regex("[A-Za-z0-9_-]+"))) return null
+
+        val title = jsonText(item, "name", "title").ifBlank {
+            if (kind == "series") "Dizi " + id else "Film " + id
+        }
+        val poster = jsonText(item, "cover", "cover_big", "stream_icon", "movie_image")
+            .takeIf { it.startsWith("http://", true) || it.startsWith("https://", true) }
+            .orEmpty()
+        val extension = jsonText(item, "container_extension")
+            .ifBlank { "mp4" }.lowercase().removePrefix(".")
+            .takeIf { it.matches(Regex("[A-Za-z0-9]{1,8}")) } ?: "mp4"
+        return Route(profile.id, kind, id, extension, title, poster, "")
+    }
+
+    private fun createMediaSearchResponse(
+        profile: XtreamProfile,
+        item: JSONObject,
+        kind: String
+    ): SearchResponse? {
+        val route = mediaRoute(profile, item, kind) ?: return null
+        val lookup = routeLookupUrl(profile, route.id, route.extension, kind)
+        routeCache[lookup] = route
+        return if (kind == "series") {
+            newTvSeriesSearchResponse(route.title, lookup, TvType.TvSeries) {
+                posterUrl = route.poster.takeIf { it.isNotBlank() }
+            }
+        } else {
+            newMovieSearchResponse(route.title, lookup, TvType.Movie) {
+                posterUrl = route.poster.takeIf { it.isNotBlank() }
+            }
+        }
+    }
+
+    private suspend fun mediaCataloguePage(
+        profile: XtreamProfile,
+        page: Int,
+        kind: String
+    ): HomePageResponse {
+        val categoryAction = if (kind == "movie") "get_vod_categories" else "get_series_categories"
+        val streamAction = if (kind == "movie") "get_vod_streams" else "get_series"
+        val label = if (kind == "movie") "Film" else "Dizi"
+        val categories = runCatching {
+            categoryNameMap(apiArray(profile, categoryAction))
+        }.getOrDefault(emptyMap())
+        val items = apiArray(profile, streamAction)
+        val grouped = LinkedHashMap<String, MutableList<JSONObject>>()
+        for (index in 0 until items.length()) {
+            val item = items.optJSONObject(index) ?: continue
+            val categoryId = jsonText(item, "category_id")
+            val category = categories[categoryId] ?: label
+            grouped.getOrPut(category) { mutableListOf() }.add(item)
+        }
+
+        val savedCandidates = items.mapNotNull { index ->
+            mediaRoute(profile, index, kind)?.let { route ->
+                XtreamSavedItem(
+                    route.profileId, route.kind, route.id, route.extension,
+                    route.title, route.poster
+                )
+            }
+        }
+        XtreamSavedItemStore.rememberCandidates(appContext, savedCandidates)
+
+        val offset = (page.coerceAtLeast(1) - 1) * pageSize
+        val rows = mutableListOf<HomePageList>()
+        var hasNext = false
+        grouped.forEach { (category, groupedItems) ->
+            val key = XtreamHomeCategoryStore.xtreamKey(label + ":" + category)
+            if (XtreamHomeCategoryStore.isVisible(appContext, key)) {
+                val responses = groupedItems.drop(offset).take(pageSize)
+                    .mapNotNull { createMediaSearchResponse(profile, it, kind) }
+                if (responses.isNotEmpty()) {
+                    rows.add(HomePageList(label + " • " + category, responses, false))
+                }
+                if (groupedItems.size > offset + pageSize) hasNext = true
+            }
+        }
+        return newHomePageResponse(rows, hasNext)
+    }
+
+    private suspend fun epgSummary(profile: XtreamProfile, channelId: String): String? {
+        val entries = runCatching {
+            apiArray(profile, "get_short_epg", mapOf("stream_id" to channelId, "limit" to "3"))
+        }.getOrNull() ?: return null
+        if (entries.length() == 0) return null
+        val lines = mutableListOf<String>()
+        for (index in 0 until entries.length()) {
+            val item = entries.optJSONObject(index) ?: continue
+            val title = jsonText(item, "title").ifBlank { continue }
+            val start = jsonText(item, "start", "start_time")
+            val end = jsonText(item, "end", "stop", "end_time")
+            val description = jsonText(item, "description")
+            val time = listOf(start, end).filter { it.isNotBlank() }.joinToString(" - ")
+            val prefix = if (index == 0) "Yayın akışı" else "Sonraki"
+            lines.add(prefix + ": " + title + if (time.isBlank()) "" else " (" + time + ")" +
+                if (description.isBlank()) "" else "\n" + description.take(240))
+        }
+        return lines.takeIf { it.isNotEmpty() }?.joinToString("\n\n")
+    }
+
+    private fun savedItemResponse(item: XtreamSavedItem): SearchResponse? {
+        return when (item.kind) {
+            "m3u" -> XtreamM3uStore.byId(appContext, item.id)?.let { createManualM3uResponse(it) }
+            "live" -> {
+                val route = Route(item.profileId, "live", item.id, item.extension, item.title, item.poster, "")
+                val url = routeLookupUrl(
+                    XtreamProfileStore.byId(appContext, item.profileId) ?: return null,
+                    item.id, item.extension
+                )
+                routeCache[url] = route
+                newLiveSearchResponse(item.title, url, TvType.Live) {
+                    posterUrl = item.poster.takeIf { it.isNotBlank() }
+                }
+            }
+            "movie", "vod" -> {
+                val profile = XtreamProfileStore.byId(appContext, item.profileId) ?: return null
+                val kind = if (item.kind == "vod") "movie" else item.kind
+                val url = routeLookupUrl(profile, item.id, item.extension, kind)
+                routeCache[url] = Route(item.profileId, kind, item.id, item.extension, item.title, item.poster, "")
+                newMovieSearchResponse(item.title, url, TvType.Movie) {
+                    posterUrl = item.poster.takeIf { it.isNotBlank() }
+                }
+            }
+            "series" -> {
+                val profile = XtreamProfileStore.byId(appContext, item.profileId) ?: return null
+                val url = routeLookupUrl(profile, item.id, item.extension, "series")
+                routeCache[url] = Route(item.profileId, "series", item.id, item.extension, item.title, item.poster, "")
+                newTvSeriesSearchResponse(item.title, url, TvType.TvSeries) {
+                    posterUrl = item.poster.takeIf { it.isNotBlank() }
+                }
+            }
+            else -> null
+        }
+    }
+
     private fun jsonText(item: JSONObject, vararg keys: String): String {
         for (key in keys) {
             val value = item.optString(key, "").trim()
@@ -446,8 +654,15 @@ class XtreamIPTVProvider : MainAPI() {
             grouped.getOrPut(category) { mutableListOf() }.add(item)
         }
 
-        // Persist the categories actually used for the home page. The settings
-        // screen reads this same list instead of making a second API request.
+        val liveCandidates = streams.mapNotNull { item ->
+            val id = jsonText(item, "stream_id", "id")
+            if (!id.matches(Regex("[A-Za-z0-9_-]+"))) return@mapNotNull null
+            val title = jsonText(item, "name", "title").ifBlank { "Kanal " + id }
+            val poster = jsonText(item, "stream_icon", "cover", "logo")
+            val ext = jsonText(item, "container_extension").ifBlank { "ts" }
+            XtreamSavedItem(profile.id, "live", id, ext, title, poster)
+        }
+        XtreamSavedItemStore.rememberCandidates(appContext, liveCandidates)
         XtreamHomeCategoryStore.rememberXtream(appContext, profile.id, grouped.keys)
 
         val offset = (page.coerceAtLeast(1) - 1) * pageSize
@@ -476,54 +691,53 @@ class XtreamIPTVProvider : MainAPI() {
     }
 
     override suspend fun getMainPage(page: Int, request: MainPageRequest): HomePageResponse {
-        val rows = mutableListOf<HomePageList>()
-        var hasNext = false
-        var profileError: String? = null
-
+        val requestedPath = runCatching { URI(request.data).path.orEmpty() }.getOrDefault("")
+        val section = requestedPath.substringAfterLast('/').lowercase()
         val profile = XtreamProfileStore.active(appContext)
-        if (profile != null) {
-            try {
-                validateAccount(profile)
-                val response = cataloguePage(profile, page, "Canlı TV")
-                rows.addAll(response.items)
-                hasNext = response.hasNext
-            } catch (error: ErrorLoadingException) {
-                profileError = error.message ?: "Xtream profili yüklenemedi."
-            } catch (error: Exception) {
-                profileError = "Xtream bağlantı hatası: " + error.javaClass.simpleName
-            }
-        }
+            ?: return diagnosticPage("Xtream IPTV hesabı eklenmemiş. Eklenti ayarlarından profil ekle.")
 
-        XtreamM3uStore.all(appContext)
-            .groupBy { it.group.ifBlank { "Kendi M3U" } }
-            .forEach { (group, channels) ->
-                if (XtreamHomeCategoryStore.isVisible(
-                        appContext,
-                        XtreamHomeCategoryStore.m3uKey(group)
-                    )
-                ) {
-                    val items = channels.map(::createManualM3uResponse)
-                    if (items.isNotEmpty()) {
-                        rows.add(HomePageList("M3U • $group", items, false))
+        return try {
+            validateAccount(profile)
+            when (section) {
+                "movie" -> mediaCataloguePage(profile, page, "movie")
+                "series" -> mediaCataloguePage(profile, page, "series")
+                else -> {
+                    val response = cataloguePage(profile, page, "Canlı TV")
+                    if (page > 1) return response
+                    val rows = response.items.toMutableList()
+
+                    XtreamM3uStore.all(appContext)
+                        .groupBy { it.group.ifBlank { "Kendi M3U" } }
+                        .forEach { (group, channels) ->
+                            if (XtreamHomeCategoryStore.isVisible(
+                                    appContext,
+                                    XtreamHomeCategoryStore.m3uKey(group)
+                                )
+                            ) {
+                                val items = channels.map(::createManualM3uResponse)
+                                if (items.isNotEmpty()) rows.add(HomePageList("M3U • " + group, items, false))
+                            }
+                        }
+
+                    val favoriteItems = XtreamSavedItemStore.favorites(appContext)
+                        .mapNotNull(::savedItemResponse)
+                    if (favoriteItems.isNotEmpty()) {
+                        rows.add(0, HomePageList("⭐ Favoriler", favoriteItems, false))
                     }
+
+                    val recentItems = XtreamSavedItemStore.history(appContext)
+                        .mapNotNull(::savedItemResponse)
+                    if (recentItems.isNotEmpty()) {
+                        rows.add(0, HomePageList("🕘 Son İzlenenler", recentItems, false))
+                    }
+                    newHomePageResponse(rows, response.hasNext)
                 }
             }
-
-        if (profileError != null && rows.isNotEmpty()) {
-            val errorItem = newLiveSearchResponse(
-                "IPTV bağlantı uyarısı: " + profileError.replace(Regex("\\s+"), " ").take(120),
-                "xtream-error://" + enc(profileError),
-                TvType.Live
-            )
-            rows.add(0, HomePageList("Xtream Profil Durumu", listOf(errorItem), false))
+        } catch (error: ErrorLoadingException) {
+            diagnosticPage(error.message ?: "Xtream kataloğu yüklenemedi.")
+        } catch (error: Exception) {
+            diagnosticPage("Xtream bağlantı hatası: " + error.javaClass.simpleName)
         }
-
-        if (rows.isEmpty()) {
-            return diagnosticPage(
-                profileError ?: "Ana sayfada gösterilecek kategori kalmadı. Eklenti ayarlarından kategorileri yeniden aç."
-            )
-        }
-        return newHomePageResponse(rows, hasNext)
     }
 
     override suspend fun search(query: String): List<SearchResponse> {
@@ -535,45 +749,153 @@ class XtreamIPTVProvider : MainAPI() {
             .filter { it.name.contains(q, ignoreCase = true) || it.group.contains(q, ignoreCase = true) }
             .forEach { results.add(createManualM3uResponse(it)) }
 
-        val profile = XtreamProfileStore.active(appContext)
-        if (profile != null) {
-            val items = runCatching {
-                validateAccount(profile)
-                apiArray(profile, "get_live_streams")
-            }.getOrNull()
-
-            if (items != null) {
-                for (i in 0 until items.length()) {
-                    val item = items.optJSONObject(i) ?: continue
-                    val title = jsonText(item, "name", "title")
-                    if (title.contains(q, ignoreCase = true)) {
-                        createSearchResponse(profile, item)?.let(results::add)
-                    }
+        val profile = XtreamProfileStore.active(appContext) ?: return results
+        runCatching { validateAccount(profile) }
+        val actions = listOf(
+            "get_live_streams" to "live",
+            "get_vod_streams" to "movie",
+            "get_series" to "series"
+        )
+        for ((action, kind) in actions) {
+            val items = runCatching { apiArray(profile, action) }.getOrNull() ?: continue
+            for (index in 0 until items.length()) {
+                val item = items.optJSONObject(index) ?: continue
+                val title = jsonText(item, "name", "title")
+                if (!title.contains(q, ignoreCase = true)) continue
+                if (kind == "live") {
+                    createSearchResponse(profile, item)?.let(results::add)
+                } else {
+                    createMediaSearchResponse(profile, item, kind)?.let(results::add)
                 }
             }
         }
-        return results
+        return results.distinctBy { it.url }
     }
-
-
 
     override suspend fun load(url: String): LoadResponse {
         if (url.startsWith("xtream-error://")) {
             throw ErrorLoadingException(dec(url.substringAfter("xtream-error://")))
         }
-        val route = routeCache[url]
-            ?: throw ErrorLoadingException(
-                "Kanal bağlantısı bulunamadı. Canlı TV listesini yenileyip kanalı tekrar aç."
+        var route = routeCache[url] ?: parseLookupUrl(url)
+            ?: throw ErrorLoadingException("Kanal veya içerik adresi tanınmadı. Listeyi yenileyip tekrar dene.")
+        routeCache[url] = route
+
+        if (route.kind == "m3u") {
+            val channel = XtreamM3uStore.byId(appContext, route.id)
+                ?: throw ErrorLoadingException("Bu M3U kanalı artık listede bulunmuyor.")
+            route = route.copy(title = channel.name, poster = channel.logo, directSource = "")
+            routeCache[url] = route
+            XtreamSavedItemStore.recordHistory(
+                appContext,
+                XtreamSavedItem("", "m3u", channel.id, route.extension, channel.name, channel.logo)
             )
-        if (route.kind == "live") {
-            XtreamProfileStore.byId(appContext, route.profileId)
-                ?: throw ErrorLoadingException("Bu kanalın bağlı olduğu IPTV profili silinmiş.")
-        } else if (route.kind != "m3u") {
-            throw ErrorLoadingException("Desteklenmeyen kanal türü.")
+            return newLiveStreamLoadResponse(route.title, url, encodeRoute(route)) {
+                posterUrl = route.poster.takeIf { it.isNotBlank() }
+            }
         }
 
-        return newLiveStreamLoadResponse(route.title, url, encodeRoute(route)) {
-            posterUrl = route.poster.takeIf { it.isNotBlank() }
+        val profile = XtreamProfileStore.byId(appContext, route.profileId)
+            ?: throw ErrorLoadingException("Bu içeriğin bağlı olduğu IPTV profili silinmiş.")
+        XtreamSavedItemStore.recordHistory(
+            appContext,
+            XtreamSavedItem(route.profileId, route.kind, route.id, route.extension, route.title, route.poster)
+        )
+
+        return when (route.kind) {
+            "live" -> {
+                val epg = epgSummary(profile, route.id)
+                newLiveStreamLoadResponse(route.title, url, encodeRoute(route)) {
+                    posterUrl = route.poster.takeIf { it.isNotBlank() }
+                    plot = epg
+                }
+            }
+            "movie" -> {
+                val root = apiObject(profile, "get_vod_info", mapOf("vod_id" to route.id))
+                val info = root.optJSONObject("info") ?: JSONObject()
+                val movieData = root.optJSONObject("movie_data") ?: JSONObject()
+                val title = jsonText(info, "name", "title").ifBlank { route.title }
+                val poster = jsonText(info, "movie_image", "cover_big", "cover", "stream_icon")
+                    .ifBlank { route.poster }
+                val plot = jsonText(info, "plot", "description")
+                val year = jsonText(info, "releasedate", "releaseDate", "year")
+                    .let { Regex("(19|20)\\d{2}").find(it)?.value?.toIntOrNull() }
+                val extension = jsonText(movieData, "container_extension")
+                    .ifBlank { route.extension }.lowercase().removePrefix(".")
+                    .takeIf { it.matches(Regex("[A-Za-z0-9]{1,8}")) } ?: "mp4"
+                val updated = route.copy(
+                    title = title,
+                    poster = poster,
+                    extension = extension,
+                    directSource = ""
+                )
+                routeCache[url] = updated
+                newMovieLoadResponse(title, url, TvType.Movie, encodeRoute(updated)) {
+                    posterUrl = poster.takeIf { it.isNotBlank() }
+                    this.plot = plot.takeIf { it.isNotBlank() }
+                    this.year = year
+                    val genres = jsonText(info, "genre").split(',', '|').map { it.trim() }.filter { it.isNotBlank() }
+                    if (genres.isNotEmpty()) this.tags = genres
+                }
+            }
+            "series" -> {
+                val root = apiObject(profile, "get_series_info", mapOf("series_id" to route.id))
+                val info = root.optJSONObject("info") ?: JSONObject()
+                val title = jsonText(info, "name", "title").ifBlank { route.title }
+                val poster = jsonText(info, "cover", "cover_big", "movie_image").ifBlank { route.poster }
+                val plot = jsonText(info, "plot", "description")
+                val year = jsonText(info, "releaseDate", "release_date", "year")
+                    .let { Regex("(19|20)\\d{2}").find(it)?.value?.toIntOrNull() }
+                val episodesObject = root.optJSONObject("episodes") ?: JSONObject()
+                val episodes = mutableListOf<Episode>()
+                val seasonKeys = episodesObject.keys()
+                while (seasonKeys.hasNext()) {
+                    val seasonKey = seasonKeys.next()
+                    val seasonArray = episodesObject.optJSONArray(seasonKey) ?: continue
+                    val seasonNumber = seasonKey.toIntOrNull() ?: 1
+                    for (index in 0 until seasonArray.length()) {
+                        val item = seasonArray.optJSONObject(index) ?: continue
+                        val episodeId = jsonText(item, "id", "stream_id")
+                        if (!episodeId.matches(Regex("[A-Za-z0-9_-]+"))) continue
+                        val episodeNumber = jsonText(item, "episode_num", "episode")
+                            .toIntOrNull() ?: (index + 1)
+                        val episodeTitle = jsonText(item, "title", "name")
+                            .ifBlank { "Bölüm " + episodeNumber }
+                        val episodeInfo = item.optJSONObject("info") ?: JSONObject()
+                        val episodePoster = jsonText(episodeInfo, "movie_image", "cover_big")
+                            .ifBlank { poster }
+                        val extension = jsonText(item, "container_extension")
+                            .ifBlank { "mp4" }.lowercase().removePrefix(".")
+                            .takeIf { it.matches(Regex("[A-Za-z0-9]{1,8}")) } ?: "mp4"
+                        val episodeRoute = Route(
+                            profileId = profile.id,
+                            kind = "vod",
+                            id = episodeId,
+                            extension = extension,
+                            title = episodeTitle,
+                            poster = episodePoster,
+                            directSource = ""
+                        )
+                        episodes.add(newEpisode(encodeRoute(episodeRoute)) {
+                            name = episodeTitle
+                            season = seasonNumber
+                            episode = episodeNumber
+                            posterUrl = episodePoster.takeIf { it.isNotBlank() }
+                            description = jsonText(episodeInfo, "plot", "description")
+                        })
+                    }
+                }
+                if (episodes.isEmpty()) {
+                    throw ErrorLoadingException("Bu dizinin bölüm listesi sunucudan alınamadı.")
+                }
+                newTvSeriesLoadResponse(title, url, TvType.TvSeries, episodes) {
+                    posterUrl = poster.takeIf { it.isNotBlank() }
+                    this.plot = plot.takeIf { it.isNotBlank() }
+                    this.year = year
+                    val genres = jsonText(info, "genre").split(',', '|').map { it.trim() }.filter { it.isNotBlank() }
+                    if (genres.isNotEmpty()) this.tags = genres
+                }
+            }
+            else -> throw ErrorLoadingException("Desteklenmeyen Xtream içerik türü: " + route.kind)
         }
     }
 
@@ -586,7 +908,8 @@ class XtreamIPTVProvider : MainAPI() {
         val route = parseRoute(data) ?: return false
 
         if (route.kind == "m3u") {
-            val directUrl = route.directSource
+            val channel = XtreamM3uStore.byId(appContext, route.id)
+            val directUrl = channel?.url ?: route.directSource
             val streamUri = runCatching { URI(directUrl) }.getOrNull() ?: return false
             if (streamUri.scheme !in setOf("http", "https") || streamUri.host.isNullOrBlank()) return false
             val isHls = streamUri.path.orEmpty().endsWith(".m3u8", true) ||
@@ -617,46 +940,40 @@ class XtreamIPTVProvider : MainAPI() {
         val password = Uri.encode(profile.password)
 
         val bases = mediaServerBases(profile)
-        val extensions = allowedLiveExtensions(profile, route.extension)
-        // Each candidate uses its own origin as Referer. direct_source may be served
-        // from a CDN rather than the Xtream API/media host.
-        val urls = linkedMapOf<String, String>()
-
-        if (route.directSource.startsWith("http://", true) ||
-            route.directSource.startsWith("https://", true)
-        ) {
-            val directReferer = runCatching {
-                val directUri = URI(route.directSource)
-                URI(directUri.scheme, null, directUri.host, directUri.port, "/", null, null).toASCIIString()
-            }.getOrDefault("")
-            urls[route.directSource] = directReferer
+        val isLive = route.kind == "live"
+        val mediaFolder = if (isLive) "live" else "movie"
+        val extensions = if (isLive) {
+            allowedLiveExtensions(profile, route.extension)
+        } else {
+            listOf(route.extension.ifBlank { "mp4" }).distinct()
         }
+        val urls = linkedMapOf<String, String>()
 
         for (base in bases) {
             val baseReferer = base.trimEnd('/') + "/"
             for (extension in extensions) {
                 urls.putIfAbsent(
-                    baseReferer.trimEnd('/') + "/live/" + user + "/" +
+                    baseReferer.trimEnd('/') + "/" + mediaFolder + "/" + user + "/" +
                         password + "/" + route.id + "." + extension,
                     baseReferer
                 )
             }
-
-            // Some compatible panels expose a rewrite-style URL without an extension.
-            urls.putIfAbsent(
-                baseReferer.trimEnd('/') + "/live/" + user + "/" +
-                    password + "/" + route.id,
-                baseReferer
-            )
+            if (isLive) {
+                urls.putIfAbsent(
+                    baseReferer.trimEnd('/') + "/" + mediaFolder + "/" + user + "/" +
+                        password + "/" + route.id,
+                    baseReferer
+                )
+            }
         }
 
         urls.forEach { (streamUrl, referer) ->
             val cleanUrl = streamUrl.substringBefore("?").substringBefore("#")
             val isHls = cleanUrl.endsWith(".m3u8", true)
             val label = when {
-                streamUrl == route.directSource -> "Doğrudan"
                 isHls -> "HLS"
                 cleanUrl.endsWith(".ts", true) -> "TS"
+                cleanUrl.endsWith(".mp4", true) -> "MP4"
                 else -> "Otomatik"
             }
             callback(

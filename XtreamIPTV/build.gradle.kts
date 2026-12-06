@@ -1,4 +1,4 @@
-version = 1
+version = 2
 
 cloudstream {
     description = "Xtream Codes IPTV - çoklu hesap profilleri, canlı TV ve kişisel M3U listeleri"

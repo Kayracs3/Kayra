@@ -57,21 +57,47 @@ internal object XtreamProfileStore {
         context.applicationContext.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
 
     fun all(context: Context): List<XtreamProfile> {
-        val raw = prefs(context).getString(PROFILES_KEY, "[]") ?: "[]"
-        return runCatching {
-            val array = JSONArray(raw)
-            buildList {
-                for (i in 0 until array.length()) {
-                    val item = array.optJSONObject(i) ?: continue
-                    val id = item.optString("id").takeIf { it.isNotBlank() } ?: continue
-                    val name = item.optString("name").takeIf { it.isNotBlank() } ?: continue
-                    val server = item.optString("server").takeIf { it.isNotBlank() } ?: continue
-                    val username = item.optString("username").takeIf { it.isNotBlank() } ?: continue
-                    val password = item.optString("password").takeIf { it.isNotBlank() } ?: continue
-                    add(XtreamProfile(id, name, server, username, password))
+        val preferences = prefs(context)
+        val stored = preferences.getString(PROFILES_KEY, null) ?: "[]"
+        val raw = if (stored.startsWith(XtreamSecureStorage.PREFIX)) {
+            try {
+                XtreamSecureStorage.decrypt(context, stored)
+            } catch (error: Exception) {
+                throw IllegalStateException(
+                    "IPTV profilleri çözülemedi. Cihazın Android Keystore anahtarı değişmiş veya sıfırlanmış olabilir.",
+                    error
+                )
+            }
+        } else {
+            // Migrate previously saved plaintext profiles without deleting or re-entering them.
+            runCatching { JSONArray(stored) }.getOrElse {
+                throw IllegalStateException("Kayıtlı IPTV profil verisi okunamıyor.", it)
+            }
+            if (stored != "[]") {
+                val encrypted = XtreamSecureStorage.encrypt(context, stored)
+                if (!preferences.edit().putString(PROFILES_KEY, encrypted).commit()) {
+                    throw IllegalStateException("IPTV profilleri güvenli alana taşınamadı.")
                 }
             }
-        }.getOrDefault(emptyList())
+            stored
+        }
+
+        val array = try {
+            JSONArray(raw)
+        } catch (error: Exception) {
+            throw IllegalStateException("IPTV profil verisi geçersiz.", error)
+        }
+        return buildList {
+            for (i in 0 until array.length()) {
+                val item = array.optJSONObject(i) ?: continue
+                val id = item.optString("id").takeIf { it.isNotBlank() } ?: continue
+                val name = item.optString("name").takeIf { it.isNotBlank() } ?: continue
+                val server = item.optString("server").takeIf { it.isNotBlank() } ?: continue
+                val username = item.optString("username").takeIf { it.isNotBlank() } ?: continue
+                val password = item.optString("password").takeIf { it.isNotBlank() } ?: continue
+                add(XtreamProfile(id, name, server, username, password))
+            }
+        }
     }
 
     fun activeId(context: Context): String? =
@@ -98,7 +124,10 @@ internal object XtreamProfileStore {
                     .put("password", profile.password)
             )
         }
-        prefs(context).edit().putString(PROFILES_KEY, array.toString()).apply()
+        val encrypted = XtreamSecureStorage.encrypt(context, array.toString())
+        if (!prefs(context).edit().putString(PROFILES_KEY, encrypted).commit()) {
+            throw IllegalStateException("IPTV profilleri güvenli alana kaydedilemedi.")
+        }
     }
 
     fun setActive(context: Context, id: String) {
@@ -279,6 +308,72 @@ internal object XtreamM3uStore {
             .apply()
     }
 
+    fun byId(context: Context, id: String): XtreamM3uChannel? =
+        all(context).firstOrNull { it.id == id }
+
+    fun importPlaylist(context: Context, playlist: String): Int {
+        if (playlist.length > 10 * 1024 * 1024) {
+            throw IllegalArgumentException("M3U listesi 10 MB sınırını aşıyor.")
+        }
+
+        val imported = mutableListOf<XtreamM3uChannel>()
+        var pendingName = ""
+        var pendingLogo = ""
+        var pendingGroup = "İçe Aktarılan M3U"
+
+        fun attribute(line: String, name: String): String {
+            val pattern = Regex("""" + name + """="([^"]*)"""", RegexOption.IGNORE_CASE)
+            return pattern.find(line)?.groupValues?.getOrNull(1).orEmpty()
+        }
+
+        playlist.lineSequence().forEach { rawLine ->
+            val line = rawLine.trim().removePrefix("\uFEFF")
+            when {
+                line.startsWith("#EXTINF", true) -> {
+                    val comma = line.indexOf(',')
+                    pendingName = if (comma >= 0) line.substring(comma + 1).trim() else ""
+                    pendingLogo = attribute(line, "tvg-logo")
+                    pendingGroup = attribute(line, "group-title").ifBlank { "İçe Aktarılan M3U" }
+                    if (pendingName.isBlank()) {
+                        pendingName = attribute(line, "tvg-name")
+                    }
+                }
+                line.isBlank() || line.startsWith("#") -> Unit
+                line.startsWith("http://", true) || line.startsWith("https://", true) -> {
+                    val uri = runCatching { URI(line) }.getOrNull()
+                    if (uri != null && uri.host != null) {
+                        val name = pendingName.ifBlank {
+                            uri.path.orEmpty().substringAfterLast('/').substringBefore('?')
+                                .ifBlank { uri.host.orEmpty() }
+                        }
+                        val identity = line + "|" + name
+                        imported.add(
+                            XtreamM3uChannel(
+                                id = UUID.nameUUIDFromBytes(identity.toByteArray(Charsets.UTF_8)).toString(),
+                                name = name,
+                                url = line,
+                                logo = pendingLogo,
+                                group = pendingGroup
+                            )
+                        )
+                    }
+                    pendingName = ""
+                    pendingLogo = ""
+                    pendingGroup = "İçe Aktarılan M3U"
+                }
+            }
+            if (imported.size >= 5000) return@forEach
+        }
+
+        if (imported.isEmpty()) {
+            throw IllegalArgumentException("Geçerli kanal bulunamadı. M3U / M3U Plus biçimini kontrol et.")
+        }
+        val merged = all(context).associateBy { it.id }.toMutableMap()
+        imported.forEach { merged[it.id] = it }
+        save(context, merged.values.toList())
+        return imported.size
+    }
+
     fun upsert(context: Context, channel: XtreamM3uChannel) {
         val channels = all(context).toMutableList()
         val index = channels.indexOfFirst { it.id == channel.id }
@@ -364,15 +459,26 @@ internal object XtreamProfileSettings {
             val host = runCatching { URI(profile.server).host }.getOrNull().orEmpty()
             "$marker${profile.name}  •  $host"
         }
-        val labels = (profileLabels + "⚙ Ana Sayfa Kategorileri").toTypedArray()
+        val labels = (
+            profileLabels + listOf(
+                "⚙ Ana Sayfa Kategorileri",
+                "⭐ Favori Kanalları Yönet",
+                "🕘 Son İzlenenler"
+            )
+        ).toTypedArray()
 
         AlertDialog.Builder(context)
             .setTitle("Xtream IPTV • Profiller")
             .setItems(labels) { _, index ->
-                if (index == profiles.size) {
-                    showHomeCategorySettings(context)
-                } else {
-                    profiles.getOrNull(index)?.let { showProfileActions(context, it) }
+                when {
+                    index < profiles.size ->
+                        profiles.getOrNull(index)?.let { showProfileActions(context, it) }
+                    index == profiles.size ->
+                        showHomeCategorySettings(context)
+                    index == profiles.size + 1 ->
+                        showFavoritesManager(context)
+                    index == profiles.size + 2 ->
+                        showRecentItems(context)
                 }
             }
             .setPositiveButton("Profil Ekle") { _, _ ->
@@ -623,6 +729,96 @@ internal object XtreamProfileSettings {
             }
             dialog.show()
         }
+    }
+
+
+    private fun showFavoritesManager(context: Context) {
+        val candidates = (
+            XtreamSavedItemStore.candidates(context) +
+                XtreamM3uStore.all(context).map {
+                    XtreamSavedItem("", "m3u", it.id, "ts", it.name, it.logo)
+                }
+            ).distinctBy { it.stableKey() }.take(700)
+
+        if (candidates.isEmpty()) {
+            AlertDialog.Builder(context)
+                .setTitle("Favori Kanalları")
+                .setMessage("Önce Xtream IPTV ana sayfasından kanal listesini veya bir M3U listesini yükle.")
+                .setPositiveButton("Tamam", null)
+                .show()
+            return
+        }
+
+        val selected = XtreamSavedItemStore.favorites(context)
+            .map { it.stableKey() }.toSet()
+        val content = LinearLayout(context).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(20, 8, 20, 8)
+        }
+        val boxes = candidates.map { item ->
+            CheckBox(context).apply {
+                text = item.title + "  •  " + item.kind.uppercase()
+                isChecked = item.stableKey() in selected
+                isFocusable = true
+                isClickable = true
+                setPadding(4, 8, 4, 8)
+                content.addView(
+                    this,
+                    LinearLayout.LayoutParams(
+                        ViewGroup.LayoutParams.MATCH_PARENT,
+                        ViewGroup.LayoutParams.WRAP_CONTENT
+                    )
+                )
+            }
+        }
+        val scroll = ScrollView(context).apply { addView(content) }
+        val dialog = AlertDialog.Builder(context)
+            .setTitle("Favoriler • " + candidates.size)
+            .setView(scroll)
+            .setPositiveButton("Kaydet", null)
+            .setNeutralButton("Tümünü Temizle", null)
+            .setNegativeButton("Geri", null)
+            .create()
+        dialog.setOnShowListener {
+            dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener {
+                XtreamSavedItemStore.saveFavorites(
+                    context,
+                    candidates.filterIndexed { index, _ -> boxes[index].isChecked }
+                )
+                Toast.makeText(context, "Favoriler kaydedildi.", Toast.LENGTH_SHORT).show()
+                dialog.dismiss()
+            }
+            dialog.getButton(AlertDialog.BUTTON_NEUTRAL).setOnClickListener {
+                boxes.forEach { it.isChecked = false }
+                XtreamSavedItemStore.saveFavorites(context, emptyList())
+                Toast.makeText(context, "Favoriler temizlendi.", Toast.LENGTH_SHORT).show()
+            }
+        }
+        dialog.show()
+    }
+
+    private fun showRecentItems(context: Context) {
+        val items = XtreamSavedItemStore.history(context)
+        if (items.isEmpty()) {
+            AlertDialog.Builder(context)
+                .setTitle("Son İzlenenler")
+                .setMessage("Henüz açılmış bir kanal veya yayın yok.")
+                .setPositiveButton("Tamam", null)
+                .show()
+            return
+        }
+        val labels = items.mapIndexed { index, item ->
+            (index + 1).toString() + ". " + item.title + "  •  " + item.kind.uppercase()
+        }.toTypedArray()
+        AlertDialog.Builder(context)
+            .setTitle("Son İzlenenler")
+            .setItems(labels, null)
+            .setNeutralButton("Temizle") { _, _ ->
+                XtreamSavedItemStore.clearHistory(context)
+                Toast.makeText(context, "İzleme geçmişi temizlendi.", Toast.LENGTH_SHORT).show()
+            }
+            .setNegativeButton("Geri", null)
+            .show()
     }
 
     private fun showProfileActions(context: Context, profile: XtreamProfile) {
@@ -882,25 +1078,108 @@ internal object XtreamProfileSettings {
 
     private fun showM3uManager(context: Context) {
         val channels = XtreamM3uStore.all(context)
-        val labels = channels.map { channel ->
-            "${channel.group}  •  ${channel.name}"
-        }.toTypedArray()
+        val labels = listOf(
+            "＋ M3U URL / Metin İçe Aktar",
+            "＋ Tek Kanal Ekle",
+            "📋 M3U'yu Kopyala"
+        ) + channels.map { channel -> "${channel.group}  •  ${channel.name}" }
 
         AlertDialog.Builder(context)
             .setTitle("Kendi M3U Listem • ${channels.size} kanal")
-            .setItems(labels) { _, index ->
-                channels.getOrNull(index)?.let { showM3uChannelActions(context, it) }
+            .setItems(labels.toTypedArray()) { _, index ->
+                when (index) {
+                    0 -> showM3uImportDialog(context)
+                    1 -> showM3uEditor(context, null)
+                    2 -> copyM3uToClipboard(context)
+                    else -> channels.getOrNull(index - 3)?.let {
+                        showM3uChannelActions(context, it)
+                    }
+                }
             }
-            .setPositiveButton("Kanal Ekle") { _, _ ->
-                showM3uEditor(context, null)
-            }
-            .setNeutralButton("M3U'yu Kopyala") { _, _ ->
-                copyM3uToClipboard(context)
-            }
-            .setNegativeButton("Geri") { _, _ ->
-                show(context)
-            }
+            .setNegativeButton("Geri") { _, _ -> show(context) }
             .show()
+    }
+
+    private fun showM3uImportDialog(context: Context) {
+        val field = EditText(context).apply {
+            hint = "M3U URL'si veya #EXTM3U içeriği"
+            minLines = 3
+            maxLines = 8
+            inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_MULTI_LINE
+            setPadding(36, 24, 36, 24)
+        }
+        val scroll = ScrollView(context).apply { addView(field) }
+        val dialog = AlertDialog.Builder(context)
+            .setTitle("M3U / M3U Plus İçe Aktar")
+            .setMessage("Bir http(s) liste adresi veya dosyadan kopyaladığın M3U metnini yapıştır.")
+            .setView(scroll)
+            .setPositiveButton("İçe Aktar", null)
+            .setNegativeButton("İptal", null)
+            .create()
+
+        dialog.setOnShowListener {
+            dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener {
+                val input = field.text.toString().trim()
+                if (input.isBlank()) {
+                    Toast.makeText(context, "M3U adresi veya içeriği gir.", Toast.LENGTH_SHORT).show()
+                    return@setOnClickListener
+                }
+
+                dialog.dismiss()
+                if (input.startsWith("http://", true) || input.startsWith("https://", true)) {
+                    Toast.makeText(context, "M3U listesi indiriliyor...", Toast.LENGTH_SHORT).show()
+                    Thread({
+                        val result = runCatching {
+                            val connection = (URL(input).openConnection() as HttpURLConnection).apply {
+                                connectTimeout = 12000
+                                readTimeout = 20000
+                                instanceFollowRedirects = true
+                                setRequestProperty("User-Agent", "Mozilla/5.0 (Linux; Android 13) AppleWebKit/537.36 Chrome/131.0 Mobile Safari/537.36")
+                                setRequestProperty("Accept", "*/*")
+                            }
+                            val body = try {
+                                val code = connection.responseCode
+                                if (code !in 200..299) throw IllegalStateException("M3U sunucusu HTTP " + code)
+                                val stream = connection.inputStream
+                                val output = java.io.ByteArrayOutputStream()
+                                val buffer = ByteArray(8192)
+                                var total = 0
+                                while (true) {
+                                    val count = stream.read(buffer)
+                                    if (count < 0) break
+                                    total += count
+                                    if (total > 10 * 1024 * 1024) {
+                                        throw IllegalStateException("M3U listesi 10 MB sınırını aşıyor.")
+                                    }
+                                    output.write(buffer, 0, count)
+                                }
+                                String(output.toByteArray(), Charsets.UTF_8)
+                            } finally {
+                                connection.disconnect()
+                            }
+                            XtreamM3uStore.importPlaylist(context, body)
+                        }
+                        Handler(Looper.getMainLooper()).post {
+                            result.onSuccess { count ->
+                                Toast.makeText(context, count.toString() + " kanal içe aktarıldı.", Toast.LENGTH_LONG).show()
+                                showM3uManager(context)
+                            }.onFailure { error ->
+                                Toast.makeText(context, error.message ?: "M3U içe aktarılamadı.", Toast.LENGTH_LONG).show()
+                            }
+                        }
+                    }, "XtreamM3uImport").apply { isDaemon = true; start() }
+                } else {
+                    val result = runCatching { XtreamM3uStore.importPlaylist(context, input) }
+                    result.onSuccess { count ->
+                        Toast.makeText(context, count.toString() + " kanal içe aktarıldı.", Toast.LENGTH_LONG).show()
+                        showM3uManager(context)
+                    }.onFailure { error ->
+                        Toast.makeText(context, error.message ?: "M3U içeriği okunamadı.", Toast.LENGTH_LONG).show()
+                    }
+                }
+            }
+        }
+        dialog.show()
     }
 
     private fun copyM3uToClipboard(context: Context) {
@@ -914,7 +1193,7 @@ internal object XtreamProfileSettings {
             value.replace("\\", "\\\\").replace("\"", "'").replace("\r", " ").replace("\n", " ")
 
         val playlist = buildString {
-            append("#EXTM3U\\n")
+            append("#EXTM3U\n")
             channels.forEach { channel ->
                 append("#EXTINF:-1")
                 append(" tvg-name=\"").append(m3uAttribute(channel.name)).append("\"")
@@ -922,8 +1201,8 @@ internal object XtreamProfileSettings {
                     append(" tvg-logo=\"").append(m3uAttribute(channel.logo)).append("\"")
                 }
                 append(" group-title=\"").append(m3uAttribute(channel.group)).append("\"")
-                append(",").append(channel.name).append("\\n")
-                append(channel.url).append("\\n")
+                append(",").append(channel.name).append("\n")
+                append(channel.url).append("\n")
             }
         }
 
