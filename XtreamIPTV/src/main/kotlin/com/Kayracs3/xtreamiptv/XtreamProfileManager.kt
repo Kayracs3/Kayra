@@ -679,6 +679,60 @@ internal object XtreamProfileSettings {
                 )
             )
 
+            val setAllCategoriesVisible: (Boolean) -> Unit = { visible ->
+                val hidden = hiddenBefore.filterNot { it in keys.toSet() }.toMutableSet()
+                if (!visible) hidden.addAll(keys)
+                XtreamHomeCategoryStore.saveHidden(context, hidden)
+                checkboxes.forEach { it.isChecked = visible }
+                Toast.makeText(
+                    context,
+                    if (visible) {
+                        "Bu listedeki tüm kategoriler gösterilecek."
+                    } else {
+                        "Bu listedeki tüm kategoriler gizlenecek."
+                    },
+                    Toast.LENGTH_SHORT
+                ).show()
+            }
+
+            val bulkActions = LinearLayout(context).apply {
+                orientation = LinearLayout.HORIZONTAL
+                setPadding(0, 0, 0, 12)
+            }
+            bulkActions.addView(
+                Button(context).apply {
+                    text = "Tümünü Göster"
+                    isFocusable = true
+                    isClickable = true
+                    setOnClickListener { setAllCategoriesVisible(true) }
+                },
+                LinearLayout.LayoutParams(
+                    0,
+                    ViewGroup.LayoutParams.WRAP_CONTENT,
+                    1f
+                ).apply { marginEnd = 8 }
+            )
+            bulkActions.addView(
+                Button(context).apply {
+                    text = "Tümünü Gizle"
+                    isFocusable = true
+                    isClickable = true
+                    setOnClickListener { setAllCategoriesVisible(false) }
+                },
+                LinearLayout.LayoutParams(
+                    0,
+                    ViewGroup.LayoutParams.WRAP_CONTENT,
+                    1f
+                )
+            )
+            content.addView(
+                bulkActions,
+                LinearLayout.LayoutParams(
+                    ViewGroup.LayoutParams.MATCH_PARENT,
+                    ViewGroup.LayoutParams.WRAP_CONTENT
+                )
+            )
+
             entries.forEach { entry ->
                 val checkbox = CheckBox(context).apply {
                     text = entry.value
@@ -713,7 +767,6 @@ internal object XtreamProfileSettings {
                 .setTitle("Ana Sayfa Kategorileri • ${keys.size}")
                 .setView(scroll)
                 .setPositiveButton("Kaydet", null)
-                .setNeutralButton("Tümünü Göster", null)
                 .setNegativeButton("İptal", null)
                 .create()
 
@@ -730,16 +783,6 @@ internal object XtreamProfileSettings {
                         Toast.LENGTH_SHORT
                     ).show()
                     dialog.dismiss()
-                }
-                dialog.getButton(AlertDialog.BUTTON_NEUTRAL).setOnClickListener {
-                    val hidden = hiddenBefore.filterNot { it in keys.toSet() }.toSet()
-                    XtreamHomeCategoryStore.saveHidden(context, hidden)
-                    checkboxes.forEach { it.isChecked = true }
-                    Toast.makeText(
-                        context,
-                        "Bu listedeki tüm kategoriler gösterilecek.",
-                        Toast.LENGTH_SHORT
-                    ).show()
                 }
             }
             dialog.show()
