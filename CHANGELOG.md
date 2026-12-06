@@ -2,6 +2,15 @@
 
 ## 2026-12-06
 
+<!-- kayra-commit:100044adc890546f573751eb78b5b9e3d513a928 -->
+### Preserve M3U source ownership when editing channels
+
+- Etkilenen alanlar: XtreamIPTV
+- Commit: [100044a](https://github.com/Kayracs3/Kayra/commit/100044adc890546f573751eb78b5b9e3d513a928)
+
+
+## 2026-12-06
+
 <!-- kayra-commit:e3984c52e85c1656bae6688e93dcf18e94d8be1d -->
 ### Remove unwanted lists and add refreshable M3U sources
 
