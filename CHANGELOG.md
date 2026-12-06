@@ -2,6 +2,15 @@
 
 ## 2026-12-06
 
+<!-- kayra-commit:3fc854cb8ac29c7ca1c06bde0e1be8bb8c230fe9 -->
+### Add XtreamIPTV CloudStream plugin
+
+- Etkilenen alanlar: XtreamIPTV
+- Commit: [3fc854c](https://github.com/Kayracs3/Kayra/commit/3fc854cb8ac29c7ca1c06bde0e1be8bb8c230fe9)
+
+
+## 2026-12-06
+
 <!-- kayra-commit:2f5c7bb6262723d10a5399eb561f6e863350ae0f -->
 ### Update mainUrl to new DiziLife domain
 
