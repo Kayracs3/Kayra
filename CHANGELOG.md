@@ -2,6 +2,15 @@
 
 ## 2026-12-06
 
+<!-- kayra-commit:bbed44771667372627a63fc812422631c4d541ae -->
+### XtreamIPTV kategori ayarlarına Tümünü Gizle ekle
+
+- Etkilenen alanlar: XtreamIPTV
+- Commit: [bbed447](https://github.com/Kayracs3/Kayra/commit/bbed44771667372627a63fc812422631c4d541ae)
+
+
+## 2026-12-06
+
 <!-- kayra-commit:100044adc890546f573751eb78b5b9e3d513a928 -->
 ### Preserve M3U source ownership when editing channels
 
