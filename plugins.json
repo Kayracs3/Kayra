@@ -854,5 +854,25 @@
         "description": "Web Drama Turkey Kore, \u00c7in ve Asya dizileri sa\u011flay\u0131c\u0131s\u0131",
         "url": "https://raw.githubusercontent.com/Kayracs3/Kayra/builds/WebDramaTurkey.cs3",
         "name": "WebDramaTurkey"
+    },
+    {
+        "fileHash": "sha256-1a39a09e615696b630b025578bcd599f63faaf7b584bd15df6b5bfd9607bd9c4",
+        "apiVersion": 1,
+        "repositoryUrl": "https://github.com/Kayracs3/Kayra",
+        "fileSize": 64955,
+        "status": 1,
+        "language": "tr",
+        "authors": [
+            "Kayracs3",
+            "neoncs3"
+        ],
+        "tvTypes": [
+            "Live"
+        ],
+        "version": 1,
+        "internalName": "XtreamIPTV",
+        "description": "Xtream Codes IPTV - \u00e7oklu hesap profilleri, canl\u0131 TV ve ki\u015fisel M3U listeleri",
+        "url": "https://raw.githubusercontent.com/Kayracs3/Kayra/builds/XtreamIPTV.cs3",
+        "name": "XtreamIPTV"
     }
 ]
