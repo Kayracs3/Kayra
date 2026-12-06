@@ -619,12 +619,14 @@ class XtreamIPTVProvider : MainAPI() {
         val offset = (page.coerceAtLeast(1) - 1) * pageSize
         val rows = mutableListOf<HomePageList>()
         var hasNext = false
+        var visibleCategoryCount = 0
         grouped.forEach { (category, items) ->
             if (XtreamHomeCategoryStore.isVisible(
                     appContext,
                     XtreamHomeCategoryStore.xtreamKey(category)
                 )
             ) {
+                visibleCategoryCount++
                 val responses = items.drop(offset).take(pageSize)
                     .mapNotNull { createSearchResponse(profile, it, category) }
                 if (responses.isNotEmpty()) rows.add(HomePageList(category, responses, false))
@@ -632,11 +634,16 @@ class XtreamIPTVProvider : MainAPI() {
             }
         }
 
-        if (rows.isEmpty() && streams.length() == 0) {
-            throw ErrorLoadingException(
-                "Canlı kanal listesi boş veya tanınmayan biçimde döndü (get_live_streams: " +
-                    streams.length() + ")."
-            )
+        if (rows.isEmpty()) {
+            val message = when {
+                streams.length() == 0 ->
+                    "Canlı kanal listesi boş veya tanınmayan biçimde döndü."
+                visibleCategoryCount == 0 ->
+                    "Ana sayfada gösterilecek kategori kalmadı. Eklenti ayarlarından Ana Sayfa Kategorileri bölümünü açıp Tümünü Göster seçeneğini kullan."
+                else ->
+                    "Görünür kategorilerden kanal listesi oluşturulamadı. Sunucunun kanal verilerini kontrol et."
+            }
+            return diagnosticPage(message)
         }
         return newHomePageResponse(rows, hasNext)
     }

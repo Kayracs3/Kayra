@@ -681,16 +681,13 @@ internal object XtreamProfileSettings {
             )
 
             val setAllCategoriesVisible: (Boolean) -> Unit = { visible ->
-                val hidden = hiddenBefore.filterNot { it in keys.toSet() }.toMutableSet()
-                if (!visible) hidden.addAll(keys)
-                XtreamHomeCategoryStore.saveHidden(context, hidden)
                 checkboxes.forEach { it.isChecked = visible }
                 Toast.makeText(
                     context,
                     if (visible) {
-                        "Bu listedeki tüm kategoriler gösterilecek."
+                        "Tüm kategoriler seçildi. Değişiklikleri Kaydet ile uygula."
                     } else {
-                        "Bu listedeki tüm kategoriler gizlenecek."
+                        "Tüm kategoriler kaldırıldı. Değişiklikleri Kaydet ile uygula."
                     },
                     Toast.LENGTH_SHORT
                 ).show()
@@ -773,7 +770,10 @@ internal object XtreamProfileSettings {
 
             dialog.setOnShowListener {
                 dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener {
-                    val hidden = hiddenBefore.filterNot { it in keys.toSet() }.toMutableSet()
+                    val keySet = keys.toSet()
+                    val hidden = XtreamHomeCategoryStore.hidden(context)
+                        .filterNot { it in keySet }
+                        .toMutableSet()
                     keys.forEachIndexed { index, key ->
                         if (!checkboxes[index].isChecked) hidden.add(key)
                     }
