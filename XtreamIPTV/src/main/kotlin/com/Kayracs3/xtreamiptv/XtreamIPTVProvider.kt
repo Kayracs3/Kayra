@@ -484,20 +484,6 @@ class XtreamIPTVProvider : MainAPI() {
             grouped.getOrPut(category) { mutableListOf() }.add(item)
         }
 
-        val savedCandidates = buildList {
-            for (index in 0 until items.length()) {
-                val item = items.optJSONObject(index) ?: continue
-                val route = mediaRoute(profile, item, kind) ?: continue
-                add(
-                    XtreamSavedItem(
-                        route.profileId, route.kind, route.id, route.extension,
-                        route.title, route.poster
-                    )
-                )
-            }
-        }
-        XtreamSavedItemStore.rememberCandidates(appContext, savedCandidates)
-
         val offset = (page.coerceAtLeast(1) - 1) * pageSize
         val rows = mutableListOf<HomePageList>()
         var hasNext = false
@@ -538,41 +524,6 @@ class XtreamIPTVProvider : MainAPI() {
             lines.add(epgLine)
         }
         return lines.takeIf { it.isNotEmpty() }?.joinToString("\n\n")
-    }
-
-    private fun savedItemResponse(item: XtreamSavedItem): SearchResponse? {
-        return when (item.kind) {
-            "m3u" -> XtreamM3uStore.byId(appContext, item.id)?.let { createManualM3uResponse(it) }
-            "live" -> {
-                val route = Route(item.profileId, "live", item.id, item.extension, item.title, item.poster, "")
-                val url = routeLookupUrl(
-                    XtreamProfileStore.byId(appContext, item.profileId) ?: return null,
-                    item.id, item.extension
-                )
-                routeCache[url] = route
-                newLiveSearchResponse(item.title, url, TvType.Live) {
-                    posterUrl = item.poster.takeIf { it.isNotBlank() }
-                }
-            }
-            "movie", "vod" -> {
-                val profile = XtreamProfileStore.byId(appContext, item.profileId) ?: return null
-                val kind = if (item.kind == "vod") "movie" else item.kind
-                val url = routeLookupUrl(profile, item.id, item.extension, kind)
-                routeCache[url] = Route(item.profileId, kind, item.id, item.extension, item.title, item.poster, "")
-                newMovieSearchResponse(item.title, url, TvType.Movie) {
-                    posterUrl = item.poster.takeIf { it.isNotBlank() }
-                }
-            }
-            "series" -> {
-                val profile = XtreamProfileStore.byId(appContext, item.profileId) ?: return null
-                val url = routeLookupUrl(profile, item.id, item.extension, "series")
-                routeCache[url] = Route(item.profileId, "series", item.id, item.extension, item.title, item.poster, "")
-                newTvSeriesSearchResponse(item.title, url, TvType.TvSeries) {
-                    posterUrl = item.poster.takeIf { it.isNotBlank() }
-                }
-            }
-            else -> null
-        }
     }
 
     private fun jsonText(item: JSONObject, vararg keys: String): String {
@@ -663,18 +614,6 @@ class XtreamIPTVProvider : MainAPI() {
             grouped.getOrPut(category) { mutableListOf() }.add(item)
         }
 
-        val liveCandidates = buildList {
-            for (index in 0 until streams.length()) {
-                val item = streams.optJSONObject(index) ?: continue
-                val id = jsonText(item, "stream_id", "id")
-                if (!id.matches(Regex("[A-Za-z0-9_-]+"))) continue
-                val title = jsonText(item, "name", "title").ifBlank { "Kanal " + id }
-                val poster = jsonText(item, "stream_icon", "cover", "logo")
-                val ext = jsonText(item, "container_extension").ifBlank { "ts" }
-                add(XtreamSavedItem(profile.id, "live", id, ext, title, poster))
-            }
-        }
-        XtreamSavedItemStore.rememberCandidates(appContext, liveCandidates)
         XtreamHomeCategoryStore.rememberXtream(appContext, profile.id, grouped.keys)
 
         val offset = (page.coerceAtLeast(1) - 1) * pageSize
@@ -746,17 +685,6 @@ class XtreamIPTVProvider : MainAPI() {
                             }
                         }
 
-                    val favoriteItems = XtreamSavedItemStore.favorites(appContext)
-                        .mapNotNull(::savedItemResponse)
-                    if (favoriteItems.isNotEmpty()) {
-                        rows.add(0, HomePageList("⭐ Favoriler", favoriteItems, false))
-                    }
-
-                    val recentItems = XtreamSavedItemStore.history(appContext)
-                        .mapNotNull(::savedItemResponse)
-                    if (recentItems.isNotEmpty()) {
-                        rows.add(0, HomePageList("🕘 Son İzlenenler", recentItems, false))
-                    }
                     newHomePageResponse(rows, response.hasNext)
                 }
             }
@@ -812,10 +740,6 @@ class XtreamIPTVProvider : MainAPI() {
                 ?: throw ErrorLoadingException("Bu M3U kanalı artık listede bulunmuyor.")
             route = route.copy(title = channel.name, poster = channel.logo, directSource = "")
             routeCache[url] = route
-            XtreamSavedItemStore.recordHistory(
-                appContext,
-                XtreamSavedItem("", "m3u", channel.id, route.extension, channel.name, channel.logo)
-            )
             return newLiveStreamLoadResponse(route.title, url, encodeRoute(route)) {
                 posterUrl = route.poster.takeIf { it.isNotBlank() }
             }
@@ -823,11 +747,6 @@ class XtreamIPTVProvider : MainAPI() {
 
         val profile = XtreamProfileStore.byId(appContext, route.profileId)
             ?: throw ErrorLoadingException("Bu içeriğin bağlı olduğu IPTV profili silinmiş.")
-        XtreamSavedItemStore.recordHistory(
-            appContext,
-            XtreamSavedItem(route.profileId, route.kind, route.id, route.extension, route.title, route.poster)
-        )
-
         return when (route.kind) {
             "live" -> {
                 val epg = epgSummary(profile, route.id)
@@ -933,16 +852,6 @@ class XtreamIPTVProvider : MainAPI() {
         callback: (ExtractorLink) -> Unit
     ): Boolean {
         val route = parseRoute(data) ?: return false
-        if (route.kind != "m3u") {
-            XtreamSavedItemStore.recordHistory(
-                appContext,
-                XtreamSavedItem(
-                    route.profileId, route.kind, route.id,
-                    route.extension, route.title, route.poster
-                )
-            )
-        }
-
         if (route.kind == "m3u") {
             val channel = XtreamM3uStore.byId(appContext, route.id)
             val directUrl = channel?.url ?: route.directSource
