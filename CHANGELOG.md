@@ -2,6 +2,15 @@
 
 ## 2026-12-06
 
+<!-- kayra-commit:663f4e3c879bf449f6a7579b74878d72fc70882e -->
+### Secure Xtream profiles and expand IPTV features
+
+- Etkilenen alanlar: XtreamIPTV
+- Commit: [663f4e3](https://github.com/Kayracs3/Kayra/commit/663f4e3c879bf449f6a7579b74878d72fc70882e)
+
+
+## 2026-12-06
+
 <!-- kayra-commit:e26cfa6e3f97191add48d30ac007d212c7ebca9e -->
 ### Add CanliRadyoDinle radio plugin
 
