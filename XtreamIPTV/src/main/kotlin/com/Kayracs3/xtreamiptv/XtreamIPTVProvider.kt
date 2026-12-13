@@ -19,7 +19,7 @@ import javax.net.ssl.SSLException
 class XtreamIPTVProvider : MainAPI() {
     private val appContext: Context
         get() = XtreamProfileStore.context()
-    override var mainUrl = "https://xtream.kayra.invalid"
+    override var mainUrl = "https://xtreamiptv.us"
     override var name = "Xtream IPTV"
     override var lang = "tr"
     override val hasMainPage = true

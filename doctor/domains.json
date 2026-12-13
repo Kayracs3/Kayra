@@ -930,6 +930,48 @@
         ]
       }
     },
-    "XtreamIPTV": {}
+    "XtreamIPTV": {
+      "history": [
+        {
+          "from": "https://xtream.kayra.invalid",
+          "to": "https://xtreamiptv.us",
+          "reason": "confirmed primary-domain failure (dns-not-found); Bing RSS fallback nomination for '\"XtreamIPTV\" official site'; provider module brand matched candidate page header after confirmed primary-domain failure"
+        }
+      ],
+      "identityProfile": {
+        "title": "IPTV Subscription USA — 55,000+ Channels in 4K | Xtream IPTV",
+        "h1": "The IPTV subscription built for the USA",
+        "siteName": "Xtream IPTV",
+        "description": "Premium IPTV subscription for the USA — 55,000+ channels & 200,000+ movies in up to 4K. NFL, NBA, UFC & every US network. Free 24h trial, from $5/mo.",
+        "tokens": [
+          "000",
+          "200",
+          "24h",
+          "built",
+          "channels",
+          "every",
+          "for",
+          "free",
+          "from",
+          "iptv",
+          "movies",
+          "nba",
+          "network",
+          "nfl",
+          "premium",
+          "subscription",
+          "the",
+          "trial",
+          "ufc",
+          "usa",
+          "xtream"
+        ]
+      },
+      "lastSwitch": {
+        "from": "https://xtream.kayra.invalid",
+        "to": "https://xtreamiptv.us",
+        "reason": "confirmed primary-domain failure (dns-not-found); Bing RSS fallback nomination for '\"XtreamIPTV\" official site'; provider module brand matched candidate page header after confirmed primary-domain failure"
+      }
+    }
   }
 }
