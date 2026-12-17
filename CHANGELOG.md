@@ -2,6 +2,15 @@
 
 ## 2026-12-17
 
+<!-- kayra-commit:66b33bd91235406ba0f7c8925bfb29e978357522 -->
+### Update Java version from 11 to 12
+
+- Etkilenen alanlar: DiziLife
+- Commit: [66b33bd](https://github.com/Kayracs3/Kayra/commit/66b33bd91235406ba0f7c8925bfb29e978357522)
+
+
+## 2026-12-17
+
 <!-- kayra-commit:2131ca17e7836a3638fb19573130631de45f4d40 -->
 ### Update mainUrl to new DiziLife domain
 
