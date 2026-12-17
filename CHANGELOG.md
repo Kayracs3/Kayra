@@ -2,6 +2,23 @@
 
 ## 2026-12-17
 
+<!-- kayra-commit:5597fa844c8914c5529d045b2e108e9ca1ce8f07 -->
+### Update version to 3 in build.gradle.kts
+
+- Etkilenen alanlar: DiziPalOrjinal
+- Commit: [5597fa8](https://github.com/Kayracs3/Kayra/commit/5597fa844c8914c5529d045b2e108e9ca1ce8f07)
+
+## 2026-12-17
+
+<!-- kayra-commit:786ec08310f94c28bcb85a78acf0ddcca409829f -->
+### Update DiziPalOrjinal.kt
+
+- Etkilenen alanlar: DiziPalOrjinal
+- Commit: [786ec08](https://github.com/Kayracs3/Kayra/commit/786ec08310f94c28bcb85a78acf0ddcca409829f)
+
+
+## 2026-12-17
+
 <!-- kayra-commit:77c5457218f6336677c715e02f7065efdb4fa5f5 -->
 ### AsyaWatch FourPichive medya Referer başlığını düzelt
 
