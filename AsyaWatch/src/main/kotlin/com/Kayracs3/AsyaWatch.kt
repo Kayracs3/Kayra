@@ -518,7 +518,6 @@ class AsyaWatchProvider : MainAPI() {
             "Accept" to "*/*",
             "Accept-Language" to "tr-TR,tr;q=0.9,en-US;q=0.8,en;q=0.7",
             "Referer" to "$origin/",
-            "Origin" to origin,
         )
         if (!verifyStreamUrl(url, "$origin/", pichiveHeaders, deepVerify = true)) {
             log("emitPichiveDirectMedia: verify FAIL ${redactUrl(url)}")
@@ -836,7 +835,6 @@ class AsyaWatchProvider : MainAPI() {
             "Accept" to "*/*",
             "Accept-Language" to "tr-TR,tr;q=0.9,en-US;q=0.8,en;q=0.7",
             "Referer" to "$origin/",
-            "Origin" to origin,
         )
     }
 
@@ -870,7 +868,6 @@ class AsyaWatchProvider : MainAPI() {
         // Media and subtitle endpoints expect the exact player iframe as Referer.
         val mediaHeaders = playerHeaders + mapOf(
             "Referer" to iframeUrl,
-            "Origin" to origin,
             "Accept" to "*/*",
         ) + if (cookies.isBlank()) emptyMap() else mapOf("Cookie" to cookies)
 
