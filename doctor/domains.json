@@ -218,7 +218,19 @@
         "reason": "Current DiziLife search/detail pages and an independent CloudStream provider source identify dizi74.life as the active canonical domain."
       }
     },
-    "DiziPal": {},
+    "DiziPal": {
+      "identityProfile": {
+        "title": "301 Moved Permanently",
+        "h1": "301 Moved Permanently",
+        "siteName": "",
+        "description": "",
+        "tokens": [
+          "301",
+          "moved",
+          "permanently"
+        ]
+      }
+    },
     "DiziPod": {},
     "DiziSol": {},
     "DiziYou": {},
