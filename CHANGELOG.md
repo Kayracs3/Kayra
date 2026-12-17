@@ -2,6 +2,15 @@
 
 ## 2026-12-17
 
+<!-- kayra-commit:0c57bc7b5b1af7d5ab9c9b4b65a20ca8389aebc3 -->
+### Fix ContentX openPlayer token matching
+
+- Etkilenen alanlar: AsyaWatch
+- Commit: [0c57bc7](https://github.com/Kayracs3/Kayra/commit/0c57bc7b5b1af7d5ab9c9b4b65a20ca8389aebc3)
+
+
+## 2026-12-17
+
 <!-- kayra-commit:2f2699ba56bb6ade85039b7946fd9b49a0d1af1c -->
 ### Integrate Kekik ContentX extractors into AsyaWatch
 
