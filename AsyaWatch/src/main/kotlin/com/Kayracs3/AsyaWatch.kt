@@ -817,7 +817,7 @@ class AsyaWatchProvider : MainAPI() {
             "User-Agent" to ua,
             "Accept" to "*/*",
             "Accept-Language" to "tr-TR,tr;q=0.9,en-US;q=0.8,en;q=0.7",
-            "Referer" to iframeUrl,
+            "Referer" to "$origin/",
             "Origin" to origin,
         )
     }
@@ -850,7 +850,7 @@ class AsyaWatchProvider : MainAPI() {
         }.distinct().joinToString("; ")
 
         val mediaHeaders = playerHeaders + mapOf(
-            "Referer" to iframeUrl,
+            "Referer" to "$origin/",
             "Origin" to origin,
             "Accept" to "*/*",
         ) + if (cookies.isBlank()) emptyMap() else mapOf("Cookie" to cookies)
@@ -922,7 +922,7 @@ class AsyaWatchProvider : MainAPI() {
             var anyEmittedForSource = false
             for (finalMaster in urlsToTry) {
                 log("extract4p: verify try ${redactUrl(finalMaster)}")
-                if (!verifyStreamUrl(finalMaster, iframeUrl, mediaHeaders, deepVerify = true)) {
+                if (!verifyStreamUrl(finalMaster, "$origin/", mediaHeaders, deepVerify = true)) {
                     log("extract4p: verify FAILED ${redactUrl(finalMaster)}")
                     continue
                 }
@@ -935,7 +935,7 @@ class AsyaWatchProvider : MainAPI() {
                     else -> ExtractorLinkType.M3U8
                 }
                 callback(newExtractorLink(source = name, name = "$name $label", url = finalMaster, type = type) {
-                    this.referer = iframeUrl
+                    this.referer = "$origin/"
                     this.headers = mediaHeaders
                     this.quality = Qualities.Unknown.value
                 })
