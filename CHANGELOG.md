@@ -2,6 +2,15 @@
 
 ## 2026-12-17
 
+<!-- kayra-commit:e6644c721ac6e6e797dbe3ee57a2b8c8f5dfaaf2 -->
+### Match Pichive player headers to working provider
+
+- Etkilenen alanlar: AsyaWatch
+- Commit: [e6644c7](https://github.com/Kayracs3/Kayra/commit/e6644c721ac6e6e797dbe3ee57a2b8c8f5dfaaf2)
+
+
+## 2026-12-17
+
 <!-- kayra-commit:1baa03534aa1a7c0bc4812faa49f2d4735696580 -->
 ### Use player iframe as FourPichive media referer
 
