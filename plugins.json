@@ -43,10 +43,10 @@
     },
     {
         "iconUrl": "https://asyawatch.com/favicon.ico",
-        "fileHash": "sha256-35b61aea7a00a00013667673f46c386ede9e2e93fdfe9f25d28c2dcfe0296123",
+        "fileHash": "sha256-042e4aae9482b0c3b1cdc6662cd84f2d67c3a5f067bc9c4ee2cb318010e9a614",
         "apiVersion": 1,
         "repositoryUrl": "https://github.com/Kayracs3/Kayra",
-        "fileSize": 74977,
+        "fileSize": 74924,
         "status": 1,
         "language": "tr",
         "authors": [
