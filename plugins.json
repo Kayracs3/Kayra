@@ -43,10 +43,10 @@
     },
     {
         "iconUrl": "https://asyawatch.com/favicon.ico",
-        "fileHash": "sha256-58c47cc396cb708f9f5710b7db5aca8ca0b85faf715517bb2eda4b08ea6d9e93",
+        "fileHash": "sha256-a98c5101f15315aed7856ed6469bd2bf2cc7ec5b245254bd175d5795363e754f",
         "apiVersion": 1,
         "repositoryUrl": "https://github.com/Kayracs3/Kayra",
-        "fileSize": 68918,
+        "fileSize": 69045,
         "status": 1,
         "language": "tr",
         "authors": [
@@ -56,7 +56,7 @@
             "Movie",
             "TvSeries"
         ],
-        "version": 44,
+        "version": 45,
         "internalName": "AsyaWatch",
         "description": "AsyaWatch \u2014 Asya filmleri ve dizileri sa\u011flay\u0131c\u0131s\u0131",
         "url": "https://raw.githubusercontent.com/Kayracs3/Kayra/builds/AsyaWatch.cs3",
@@ -276,7 +276,7 @@
     },
     {
         "iconUrl": "https://dizi74.life/favicon.ico",
-        "fileHash": "sha256-4da55e8bb0436a890161e4ae38ee23fd494ce332f6431cca2346109e2b3f2dbf",
+        "fileHash": "sha256-f176bbc71abe1a063ddd9df09a95892fb4b601f1f73eccc3b38b9dca7f3ce28a",
         "apiVersion": 1,
         "repositoryUrl": "https://github.com/Kayracs3/Kayra",
         "fileSize": 50092,
@@ -289,7 +289,7 @@
             "TvSeries",
             "Movie"
         ],
-        "version": 11,
+        "version": 12,
         "internalName": "DiziLife",
         "description": "DiziLife \u2014 dizi ve film sa\u011flay\u0131c\u0131s\u0131",
         "url": "https://raw.githubusercontent.com/Kayracs3/Kayra/builds/DiziLife.cs3",
