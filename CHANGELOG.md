@@ -2,6 +2,15 @@
 
 ## 2026-12-17
 
+<!-- kayra-commit:b8cd29e8c6d31e47deb77cec3116a1d7b1506f63 -->
+### Recompute Pichive gate nonce for every iframe
+
+- Etkilenen alanlar: AsyaWatch
+- Commit: [b8cd29e](https://github.com/Kayracs3/Kayra/commit/b8cd29e8c6d31e47deb77cec3116a1d7b1506f63)
+
+
+## 2026-12-17
+
 <!-- kayra-commit:e6644c721ac6e6e797dbe3ee57a2b8c8f5dfaaf2 -->
 ### Match Pichive player headers to working provider
 
