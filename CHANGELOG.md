@@ -2,6 +2,15 @@
 
 ## 2026-12-17
 
+<!-- kayra-commit:2f2699ba56bb6ade85039b7946fd9b49a0d1af1c -->
+### Integrate Kekik ContentX extractors into AsyaWatch
+
+- Etkilenen alanlar: AsyaWatch
+- Commit: [2f2699b](https://github.com/Kayracs3/Kayra/commit/2f2699ba56bb6ade85039b7946fd9b49a0d1af1c)
+
+
+## 2026-12-17
+
 <!-- kayra-commit:a5c284aab816b0bef28814c1e10fce51aacc211a -->
 ### AsyaWatch Pichive video extraction and gate signing fix
 
