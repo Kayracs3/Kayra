@@ -2,6 +2,15 @@
 
 ## 2026-12-17
 
+<!-- kayra-commit:9db9bb4900e2114d50bceecc105419ca936808c4 -->
+### Fix ContentX extractor referer assignments
+
+- Etkilenen alanlar: AsyaWatch
+- Commit: [9db9bb4](https://github.com/Kayracs3/Kayra/commit/9db9bb4900e2114d50bceecc105419ca936808c4)
+
+
+## 2026-12-17
+
 <!-- kayra-commit:0c57bc7b5b1af7d5ab9c9b4b65a20ca8389aebc3 -->
 ### Fix ContentX openPlayer token matching
 
