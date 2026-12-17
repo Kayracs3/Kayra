@@ -2,6 +2,15 @@
 
 ## 2026-12-17
 
+<!-- kayra-commit:77c5457218f6336677c715e02f7065efdb4fa5f5 -->
+### AsyaWatch FourPichive medya Referer başlığını düzelt
+
+- Etkilenen alanlar: AsyaWatch
+- Commit: [77c5457](https://github.com/Kayracs3/Kayra/commit/77c5457218f6336677c715e02f7065efdb4fa5f5)
+
+
+## 2026-12-17
+
 <!-- kayra-commit:66b33bd91235406ba0f7c8925bfb29e978357522 -->
 ### Update Java version from 11 to 12
 
