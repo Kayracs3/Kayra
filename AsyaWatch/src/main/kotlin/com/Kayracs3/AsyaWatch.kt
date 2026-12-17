@@ -474,6 +474,11 @@ class AsyaWatchProvider : MainAPI() {
         val masterM3u8 = rawFile.replace("/nm.php", "/master.m3u8")
 
         if (isFourPichive) {
+            // The current four.pichive host can publish its media through
+            // master.m3u8 even when the legacy nm.php route returns 404.
+            // Try both signed and unsigned manifest variants before the old route.
+            if (proof != null) urls.add(appendQueryParameter(masterM3u8, "p", proof))
+            urls.add(masterM3u8)
             if (proof != null) urls.add(appendQueryParameter(rawFile, "p", proof))
             urls.add(rawFile)
         } else {
