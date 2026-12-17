@@ -2,6 +2,15 @@
 
 ## 2026-12-17
 
+<!-- kayra-commit:7e3e90dd2d9a487e7af2fa9071f0b848265877e0 -->
+### Try Pichive master manifest before nm.php
+
+- Etkilenen alanlar: AsyaWatch
+- Commit: [7e3e90d](https://github.com/Kayracs3/Kayra/commit/7e3e90dd2d9a487e7af2fa9071f0b848265877e0)
+
+
+## 2026-12-17
+
 <!-- kayra-commit:b8cd29e8c6d31e47deb77cec3116a1d7b1506f63 -->
 ### Recompute Pichive gate nonce for every iframe
 
