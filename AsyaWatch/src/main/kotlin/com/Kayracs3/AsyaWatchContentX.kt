@@ -36,7 +36,7 @@ open class ContentX : ExtractorApi() {
             return
         }
 
-        val iExtract = Regex("""window\\.openPlayer\\('([^']+)'""")
+        val iExtract = Regex("""window\.openPlayer\s*\(\s*['"]([^'"]+)['"]""")
             .find(iSource)?.groupValues?.getOrNull(1)
             ?.takeIf { it.isNotBlank() }
             ?: run {
