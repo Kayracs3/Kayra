@@ -2,6 +2,15 @@
 
 ## 2026-12-17
 
+<!-- kayra-commit:2a9d0380ae2f4b6d0afe0f6c0719e0683ec817ef -->
+### Update Kotlin version from 18 to 19
+
+- Etkilenen alanlar: DiziCaN
+- Commit: [2a9d038](https://github.com/Kayracs3/Kayra/commit/2a9d0380ae2f4b6d0afe0f6c0719e0683ec817ef)
+
+
+## 2026-12-17
+
 <!-- kayra-commit:4be541a7a6d124109fae67c599bcbb9c729252b9 -->
 ### Change main URL from dizican.cc to dizican.net
 
