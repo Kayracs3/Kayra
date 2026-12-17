@@ -2,6 +2,15 @@
 
 ## 2026-12-17
 
+<!-- kayra-commit:64d0c82b3c5bca3d87363ca8514181abd70b501d -->
+### AsyaWatch four.pichive için master.m3u8 alternatifi dene
+
+- Etkilenen alanlar: AsyaWatch
+- Commit: [64d0c82](https://github.com/Kayracs3/Kayra/commit/64d0c82b3c5bca3d87363ca8514181abd70b501d)
+
+
+## 2026-12-17
+
 <!-- kayra-commit:2a9d0380ae2f4b6d0afe0f6c0719e0683ec817ef -->
 ### Update Kotlin version from 18 to 19
 
