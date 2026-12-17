@@ -89,7 +89,7 @@ open class ContentX : ExtractorApi() {
                 url = videoUrl,
                 type = ExtractorLinkType.M3U8,
             ) {
-                referer = url
+                this.referer = url
                 quality = Qualities.Unknown.value
             }
         )
@@ -118,7 +118,7 @@ open class ContentX : ExtractorApi() {
                         url = dubUrl,
                         type = ExtractorLinkType.M3U8,
                     ) {
-                        referer = url
+                        this.referer = url
                         quality = Qualities.Unknown.value
                     }
                 )
