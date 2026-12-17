@@ -9,7 +9,6 @@ import org.jsoup.nodes.Element
 import java.net.URI
 import java.security.MessageDigest
 import java.net.URLEncoder
-import java.util.concurrent.ConcurrentHashMap
 
 class AsyaWatchProvider : MainAPI() {
     override var name = "AsyaWatch"
@@ -42,7 +41,6 @@ class AsyaWatchProvider : MainAPI() {
         """(?i)^(?:data:|about:|javascript:)|/(?:pixel|blank|lazy|placeholder|empty|spacer|transparent|altyazi|dublaj|tr-flag|en-flag)\.(?:png|gif|jpe?g|svg|webp)(?:[?#]|$)"""
     )
 
-    private val gateCache = ConcurrentHashMap<String, String>()
 
     private fun log(msg: String) = android.util.Log.d("AsyaWatch", msg)
 
@@ -955,22 +953,12 @@ class AsyaWatchProvider : MainAPI() {
     }
 
     private fun pichiveGateNonce(html: String): String? {
-        val gateJsonMatch = Regex(""""gate"\s*:\s*(\{[\s\S]*?\})""", RegexOption.DOT_MATCHES_ALL).find(html)
-        val gateJson = gateJsonMatch?.groupValues?.get(1) ?: html.take(300)
-        val cacheKey = MessageDigest.getInstance("SHA-256")
-            .digest(gateJson.toByteArray(Charsets.UTF_8))
-            .joinToString("") { "%02x".format(it) }
-            .take(16)
-
-        gateCache[cacheKey]?.let {
-            log("gateNonce: cache hit key=$cacheKey")
-            return it
-        }
-
+        // Recalculate from this exact iframe HTML. The gate object can stay the
+        // same while the NP_GATE function changes between player pages.
+        val gateJson = Regex(""""gate"\s*:\s*(\{[\s\S]*?\})""", RegexOption.DOT_MATCHES_ALL)
+            .find(html)?.groupValues?.get(1) ?: html.take(300)
         val n = Regex(""""n"\s*:\s*"([^"]+)"""").find(gateJson)?.groupValues?.get(1) ?: return null
-        val result = computeGateNonce(html, n)
-        if (result != null) gateCache[cacheKey] = result
-        return result
+        return computeGateNonce(html, n)
     }
 
     private fun computeGateNonce(html: String, n: String): String? {
