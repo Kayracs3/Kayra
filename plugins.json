@@ -43,10 +43,10 @@
     },
     {
         "iconUrl": "https://asyawatch.com/favicon.ico",
-        "fileHash": "sha256-866f126c68df76aafe650a15c329123bad5c63804456eadf8b7395d527e1b5d2",
+        "fileHash": "sha256-58c47cc396cb708f9f5710b7db5aca8ca0b85faf715517bb2eda4b08ea6d9e93",
         "apiVersion": 1,
         "repositoryUrl": "https://github.com/Kayracs3/Kayra",
-        "fileSize": 68895,
+        "fileSize": 68918,
         "status": 1,
         "language": "tr",
         "authors": [
@@ -56,7 +56,7 @@
             "Movie",
             "TvSeries"
         ],
-        "version": 43,
+        "version": 44,
         "internalName": "AsyaWatch",
         "description": "AsyaWatch \u2014 Asya filmleri ve dizileri sa\u011flay\u0131c\u0131s\u0131",
         "url": "https://raw.githubusercontent.com/Kayracs3/Kayra/builds/AsyaWatch.cs3",
@@ -192,10 +192,10 @@
     },
     {
         "iconUrl": "https://dizican.cc/favicon.ico",
-        "fileHash": "sha256-0cd59e497d9b3baf680118d1e448e5e9fc2dafae92801e804834f90e34ba5c68",
+        "fileHash": "sha256-c55bd64a20a8108a771c9bc528955d8a9816b00fbcbc53481209547a537b0281",
         "apiVersion": 1,
         "repositoryUrl": "https://github.com/Kayracs3/Kayra",
-        "fileSize": 45286,
+        "fileSize": 45287,
         "status": 1,
         "language": "tr",
         "authors": [
@@ -206,7 +206,7 @@
             "Movie",
             "TvSeries"
         ],
-        "version": 18,
+        "version": 19,
         "internalName": "DiziCaN",
         "description": "DiziCaN \u2014 T\u00fcrk\u00e7e altyaz\u0131l\u0131 Asya dizileri ve filmler",
         "url": "https://raw.githubusercontent.com/Kayracs3/Kayra/builds/DiziCaN.cs3",
