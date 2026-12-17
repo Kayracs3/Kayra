@@ -1,5 +1,38 @@
 # Kayra Güncelleme Notları
 
+## 2026-12-17
+
+<!-- kayra-commit:3f0d03c9cedecacd335a0f737806c7a94eeb5998 -->
+### AsyaWatch oynatıcı oturum başlıklarını koru
+
+- Etkilenen alanlar: AsyaWatch
+- Commit: [3f0d03c](https://github.com/Kayracs3/Kayra/commit/3f0d03c9cedecacd335a0f737806c7a94eeb5998)
+
+## 2026-12-17
+
+<!-- kayra-commit:0ea4cb0413ac080241209e0d09404ad059436576 -->
+### Auto-update identity-verified provider domains
+
+- Etkilenen alanlar: Repo / CI
+- Commit: [0ea4cb0](https://github.com/Kayracs3/Kayra/commit/0ea4cb0413ac080241209e0d09404ad059436576)
+
+## 2026-12-13
+
+<!-- kayra-commit:ec971cac0a776fdd81dd4d3a744ca69de6d5df17 -->
+### Auto-update identity-verified provider domains
+
+- Etkilenen alanlar: Repo / CI, XtreamIPTV
+- Commit: [ec971ca](https://github.com/Kayracs3/Kayra/commit/ec971cac0a776fdd81dd4d3a744ca69de6d5df17)
+
+## 2026-12-06
+
+<!-- kayra-commit:14cde13805ab5bbc2d5ad2a4f2fad8cc29098537 -->
+### Auto-update identity-verified provider domains
+
+- Etkilenen alanlar: Repo / CI
+- Commit: [14cde13](https://github.com/Kayracs3/Kayra/commit/14cde13805ab5bbc2d5ad2a4f2fad8cc29098537)
+
+
 ## 2026-12-06
 
 <!-- kayra-commit:e626c82dd410ad72b81bc3a84f7daf9f58369982 -->
