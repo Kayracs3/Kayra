@@ -867,8 +867,9 @@ class AsyaWatchProvider : MainAPI() {
             cookie.substringBefore(';').trim().takeIf { it.contains('=') && it.substringBefore('=').isNotBlank() }
         }.distinct().joinToString("; ")
 
+        // Media and subtitle endpoints expect the exact player iframe as Referer.
         val mediaHeaders = playerHeaders + mapOf(
-            "Referer" to "$origin/",
+            "Referer" to iframeUrl,
             "Origin" to origin,
             "Accept" to "*/*",
         ) + if (cookies.isBlank()) emptyMap() else mapOf("Cookie" to cookies)
@@ -945,7 +946,7 @@ class AsyaWatchProvider : MainAPI() {
                 else -> ExtractorLinkType.M3U8
             }
             callback(newExtractorLink(source = name, name = "$name $label", url = finalMaster, type = type) {
-                this.referer = "$origin/"
+                this.referer = iframeUrl
                 this.headers = mediaHeaders
                 this.quality = Qualities.Unknown.value
             })
