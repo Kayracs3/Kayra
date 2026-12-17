@@ -930,23 +930,42 @@ class AsyaWatchProvider : MainAPI() {
                 .mapNotNull { key -> source.optString(key).takeIf { it.isNotBlank() && !it.equals("null", true) } }
                 .firstOrNull() ?: "Orijinal"
 
-            // Match the working provider: sign the exact source URL and hand it
-            // to CloudStream directly. Avoid preflight GETs here; they can reject
-            // valid player endpoints and trigger host rate limits.
-            val finalMaster = pichiveSign(html, masterUrl)
-            val finalPath = finalMaster.substringBefore('?').substringBefore('#').lowercase()
-            val type = when {
-                finalPath.endsWith(".mp4") || finalPath.endsWith(".webm") -> ExtractorLinkType.VIDEO
-                finalPath.endsWith(".mpd") -> ExtractorLinkType.DASH
-                else -> ExtractorLinkType.M3U8
+            // Prefer the current master.m3u8 route when the player advertises
+            // the legacy nm.php endpoint. Keep the old endpoint variants as
+            // selectable fallbacks in case the manifest route is unavailable.
+            val candidateUrls = buildPichiveCandidateUrls(
+                rawFile = masterUrl,
+                rawPath = masterPath,
+                rawHost = masterHost,
+                proof = proof,
+            )
+
+            for (candidateUrl in candidateUrls) {
+                val finalMaster = pichiveSign(html, candidateUrl)
+                val finalPath = finalMaster.substringBefore('?').substringBefore('#').lowercase()
+                val type = when {
+                    finalPath.endsWith(".mp4") || finalPath.endsWith(".webm") -> ExtractorLinkType.VIDEO
+                    finalPath.endsWith(".mpd") -> ExtractorLinkType.DASH
+                    else -> ExtractorLinkType.M3U8
+                }
+                val variant = when {
+                    finalPath.endsWith("/master.m3u8") -> "master.m3u8"
+                    finalPath.endsWith("/nm.php") -> "nm.php"
+                    else -> finalPath.substringAfterLast('/')
+                }
+                callback(newExtractorLink(
+                    source = name,
+                    name = "$name $label ($variant)",
+                    url = finalMaster,
+                    type = type,
+                ) {
+                    this.referer = iframeUrl
+                    this.headers = mediaHeaders
+                    this.quality = Qualities.Unknown.value
+                })
+                log("extract4p: direct source emitted ${redactUrl(finalMaster)}")
+                emitted = true
             }
-            callback(newExtractorLink(source = name, name = "$name $label", url = finalMaster, type = type) {
-                this.referer = iframeUrl
-                this.headers = mediaHeaders
-                this.quality = Qualities.Unknown.value
-            })
-            log("extract4p: direct source emitted ${redactUrl(finalMaster)}")
-            emitted = true
         }
         log("extract4p: emitted=$emitted")
         return emitted
