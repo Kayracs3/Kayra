@@ -1,4 +1,4 @@
-version = 18
+version = 19
 cloudstream {
     description = "DiziCaN — Türkçe altyazılı Asya dizileri ve filmler"
     authors = listOf("F0Rextasy", "Kayracs3")
