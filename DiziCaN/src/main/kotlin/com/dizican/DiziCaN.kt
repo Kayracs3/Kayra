@@ -43,7 +43,7 @@ private fun cleanTitle(raw: String?): String = (raw ?: "")
 class DiziCaNProvider : MainAPI() {
     private val uaHeaders get() = browserHeaders
 
-    override var mainUrl = "https://dizican.cc"
+    override var mainUrl = "https://dizican.net"
     override var name = "DiziCaN"
     override var lang = "tr"
     override val supportedTypes = setOf(TvType.Movie, TvType.TvSeries)
