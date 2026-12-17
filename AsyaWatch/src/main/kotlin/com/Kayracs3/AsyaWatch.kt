@@ -286,7 +286,25 @@ class AsyaWatchProvider : MainAPI() {
                 log("extractFourPichive result=$fourPichiveFound")
                 if (fourPichiveFound) { found = true; continue }
 
-                log("extract4p failed, falling through to source2.php (old format)")
+                // Use the proven Kekik ContentX extractor for the legacy
+                // openPlayer -> source2.php flow. It preserves the original
+                // iframe/episode referer behavior and emits the playlist directly.
+                var legacyPichiveFound = false
+                runCatching {
+                    loadExtractor(candidate, data, subtitleCallback) { link ->
+                        callback(link)
+                        legacyPichiveFound = true
+                    }
+                }.onFailure { error ->
+                    log("ContentX extractor failed: ${error.javaClass.simpleName}")
+                }
+
+                log("Kekik ContentX result=$legacyPichiveFound")
+                if (legacyPichiveFound) found = true
+
+                // Do not issue a second source2.php request with different
+                // headers after the registered ContentX extractor has handled it.
+                continue
             }
 
             if (candidate.isMediaUrl()) {
