@@ -2,6 +2,15 @@
 
 ## 2026-12-17
 
+<!-- kayra-commit:1baa03534aa1a7c0bc4812faa49f2d4735696580 -->
+### Use player iframe as FourPichive media referer
+
+- Etkilenen alanlar: AsyaWatch
+- Commit: [1baa035](https://github.com/Kayracs3/Kayra/commit/1baa03534aa1a7c0bc4812faa49f2d4735696580)
+
+
+## 2026-12-17
+
 <!-- kayra-commit:9db9bb4900e2114d50bceecc105419ca936808c4 -->
 ### Fix ContentX extractor referer assignments
 
