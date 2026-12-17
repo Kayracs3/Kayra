@@ -2,6 +2,15 @@
 
 ## 2026-12-17
 
+<!-- kayra-commit:a5c284aab816b0bef28814c1e10fce51aacc211a -->
+### AsyaWatch Pichive video extraction and gate signing fix
+
+- Etkilenen alanlar: AsyaWatch
+- Commit: [a5c284a](https://github.com/Kayracs3/Kayra/commit/a5c284aab816b0bef28814c1e10fce51aacc211a)
+
+
+## 2026-12-17
+
 <!-- kayra-commit:5597fa844c8914c5529d045b2e108e9ca1ce8f07 -->
 ### Update version to 3 in build.gradle.kts
 
