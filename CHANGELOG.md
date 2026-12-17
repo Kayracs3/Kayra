@@ -2,6 +2,15 @@
 
 ## 2026-12-17
 
+<!-- kayra-commit:4be541a7a6d124109fae67c599bcbb9c729252b9 -->
+### Change main URL from dizican.cc to dizican.net
+
+- Etkilenen alanlar: DiziCaN
+- Commit: [4be541a](https://github.com/Kayracs3/Kayra/commit/4be541a7a6d124109fae67c599bcbb9c729252b9)
+
+
+## 2026-12-17
+
 <!-- kayra-commit:3f0d03c9cedecacd335a0f737806c7a94eeb5998 -->
 ### AsyaWatch oynatıcı oturum başlıklarını koru
 
