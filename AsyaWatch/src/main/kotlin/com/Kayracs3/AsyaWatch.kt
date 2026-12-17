@@ -916,36 +916,23 @@ class AsyaWatchProvider : MainAPI() {
                 .mapNotNull { key -> source.optString(key).takeIf { it.isNotBlank() && !it.equals("null", true) } }
                 .firstOrNull() ?: "Orijinal"
 
-            val urlsToTry = buildPichiveCandidateUrls(masterUrl, masterPath, masterHost, proof)
-            log("extract4p: source[$i] label='$label' urls=${urlsToTry.map { redactUrl(it) }}")
-
-            var anyEmittedForSource = false
-            for (finalMaster in urlsToTry) {
-                log("extract4p: verify try ${redactUrl(finalMaster)}")
-                if (!verifyStreamUrl(finalMaster, "$origin/", mediaHeaders, deepVerify = true)) {
-                    log("extract4p: verify FAILED ${redactUrl(finalMaster)}")
-                    continue
-                }
-                log("extract4p: verify OK ${redactUrl(finalMaster)}")
-
-                val finalPath = finalMaster.substringBefore('?').lowercase()
-                val type = when {
-                    finalPath.endsWith(".mp4") -> ExtractorLinkType.VIDEO
-                    finalPath.endsWith(".mpd") -> ExtractorLinkType.DASH
-                    else -> ExtractorLinkType.M3U8
-                }
-                callback(newExtractorLink(source = name, name = "$name $label", url = finalMaster, type = type) {
-                    this.referer = "$origin/"
-                    this.headers = mediaHeaders
-                    this.quality = Qualities.Unknown.value
-                })
-                emitted = true
-                anyEmittedForSource = true
+            // Match the working provider: sign the exact source URL and hand it
+            // to CloudStream directly. Avoid preflight GETs here; they can reject
+            // valid player endpoints and trigger host rate limits.
+            val finalMaster = pichiveSign(html, masterUrl)
+            val finalPath = finalMaster.substringBefore('?').substringBefore('#').lowercase()
+            val type = when {
+                finalPath.endsWith(".mp4") || finalPath.endsWith(".webm") -> ExtractorLinkType.VIDEO
+                finalPath.endsWith(".mpd") -> ExtractorLinkType.DASH
+                else -> ExtractorLinkType.M3U8
             }
-
-            if (!anyEmittedForSource) {
-                log("extract4p: WARN source[$i] label='$label' hiçbir URL preflight'ı geçemedi")
-            }
+            callback(newExtractorLink(source = name, name = "$name $label", url = finalMaster, type = type) {
+                this.referer = "$origin/"
+                this.headers = mediaHeaders
+                this.quality = Qualities.Unknown.value
+            })
+            log("extract4p: direct source emitted ${redactUrl(finalMaster)}")
+            emitted = true
         }
         log("extract4p: emitted=$emitted")
         return emitted
@@ -973,7 +960,8 @@ class AsyaWatchProvider : MainAPI() {
     private fun computeGateNonce(html: String, n: String): String? {
         val gateBody = Regex(""""gate"\s*:\s*(\{[\s\S]*?\})""", RegexOption.DOT_MATCHES_ALL)
             .find(html)?.groupValues?.get(1) ?: html
-        val bits = Regex(""""b"\s*:\s*(\d+)"""").find(gateBody)?.groupValues?.get(1)?.toIntOrNull() ?: 12
+        val bits = Regex(""""b"\s*:\s*(\d+)"""").find(gateBody)
+            ?.groupValues?.get(1)?.toIntOrNull()?.coerceIn(1, 31) ?: 12
 
         val digest = MessageDigest.getInstance("SHA-256")
 
@@ -984,21 +972,15 @@ class AsyaWatchProvider : MainAPI() {
                 ((bytes[offset + 2].toLong() and 0xff) shl 8) or
                 (bytes[offset + 3].toLong() and 0xff)
         }
-        fun wordAtLE(bytes: ByteArray, index: Int): Long {
-            val offset = index.coerceIn(0, 7) * 4
-            return ((bytes[offset + 3].toLong() and 0xff) shl 24) or
-                ((bytes[offset + 2].toLong() and 0xff) shl 16) or
-                ((bytes[offset + 1].toLong() and 0xff) shl 8) or
-                (bytes[offset].toLong() and 0xff)
-        }
 
         val function = Regex(
-            """(?:window\.)?NP_GATE\s*=\s*(?:function\s*\(\s*(\w+)\s*,\s*(\w+)\s*\)\s*\{([\s\S]*?)\}|\(\s*(\w+)\s*,\s*(\w+)\s*\)\s*=>\s*\{([\s\S]*?)\})\s*;?""",
+            """(?:window\.)?NP_GATE\s*=\s*(?:function\s*\(\s*(\w+)\s*,\s*(\w+)\s*\)\s*\{([\s\S]*?)\}|(?:\(\s*(\w+)\s*,\s*(\w+)\s*\)|(\w+)\s*,\s*(\w+))\s*=>\s*\{([\s\S]*?)\})\s*;?""",
             RegexOption.DOT_MATCHES_ALL,
         ).find(html) ?: run {
             log("gateNonce: NP_GATE fn yok, brute force (cap 1M)")
-            val shift = 32 - bits
+            val shift = (32 - bits).coerceIn(0, 31)
             for (i in 0 until 1_000_000) {
+                if (Thread.currentThread().isInterrupted) return null
                 val bytes = digest.digest("$n:$i".toByteArray(Charsets.UTF_8))
                 if (wordAtBE(bytes, 0) ushr shift == 0L) {
                     log("gateNonce: brute found at i=$i")
@@ -1008,72 +990,108 @@ class AsyaWatchProvider : MainAPI() {
             return null
         }
 
-        val firstArg = function.groupValues[1].ifBlank { function.groupValues[4] }
-        val body = function.groupValues[3].ifBlank { function.groupValues[6] }
+        val nVar = sequenceOf(
+            function.groupValues.getOrNull(1).orEmpty(),
+            function.groupValues.getOrNull(4).orEmpty(),
+            function.groupValues.getOrNull(6).orEmpty(),
+        ).firstOrNull { it.isNotBlank() }.orEmpty()
+        val body = sequenceOf(
+            function.groupValues.getOrNull(3).orEmpty(),
+            function.groupValues.getOrNull(7).orEmpty(),
+            function.groupValues.getOrNull(8).orEmpty(),
+        ).firstOrNull { it.isNotBlank() }.orEmpty()
+        if (nVar.isBlank() || body.isBlank()) {
+            log("gateNonce: NP_GATE function parse failed")
+            return null
+        }
 
-        val saltMatch = Regex("""(?:var|let|const)\s+(\w+)\s*=\s*String\.fromCharCode\s*\(([\d,\s]+)\)""").find(body)
-        val saltVarName = saltMatch?.groupValues?.get(1) ?: ""
-        val salt = saltMatch?.groupValues?.get(2)?.split(',')
-            ?.mapNotNull { it.trim().toIntOrNull()?.toChar() }?.joinToString("") ?: ""
+        val saltMatch = Regex(
+            """(?:var|let|const)\s+(\w+)\s*=\s*String\.fromCharCode\s*\(([\d,\s]+)\)"""
+        ).find(body)
+        val saltVarName = saltMatch?.groupValues?.get(1).orEmpty()
+        val salt = saltMatch?.groupValues?.get(2)
+            ?.split(',')
+            ?.mapNotNull { it.trim().toIntOrNull()?.takeIf { code -> code in 0..65535 }?.toChar() }
+            ?.joinToString("")
+            .orEmpty()
 
-        val nonceMatch = Regex("""(?:var|let|const)\s+(\w+)\s*=\s*\w+\.toString\s*\(\s*(\w*)\s*\)""").find(body)
-            ?: Regex("""(?:var|let|const)\s+(\w+)\s*=\s*String\(\w+\)""").find(body)
-            ?: run { log("gateNonce: nonceVar yok"); return null }
+        val nonceMatch = Regex(
+            """(?:var|let|const)\s+(\w+)\s*=\s*(?:\w+\.toString\s*\(\s*(\d*)\s*\)|String\s*\(\s*\w+\s*\))"""
+        ).find(body) ?: run {
+            log("gateNonce: nonceVar yok")
+            return null
+        }
         val nonceVar = nonceMatch.groupValues[1]
-        val radix = nonceMatch.groupValues.getOrNull(2)?.toIntOrNull() ?: 36
+        // Number.toString() and String(number) both default to decimal.
+        val radix = nonceMatch.groupValues.getOrNull(2)?.toIntOrNull()
+            ?.takeIf { it in 2..36 } ?: 10
 
-        val hashCallMatch = Regex("""\w+\s*\(([^)]+)\)\s*\[(\d+)\]""").find(body)
-            ?: run { log("gateNonce: hash call yok"); return null }
-        val rawHashCall = hashCallMatch.groupValues[1].trim()
+        val hashCallMatch = Regex("""\w+\s*\(([^)]+)\)\s*\[\s*(\d+)\s*]""").find(body)
+            ?: run {
+                log("gateNonce: hash call yok")
+                return null
+            }
+        val hashCall = hashCallMatch.groupValues[1].trim()
         val wordIndex = hashCallMatch.groupValues[2].toIntOrNull() ?: 0
 
-        val hashCall = rawHashCall.split('(').last().ifBlank { rawHashCall }
-        log("gateNonce: wordIndex=$wordIndex partsLen=${hashCall.count { it == '+' } + 1}")
+        val condition = Regex(
+            """\[\s*\d+\s*]\s*(>>>|>>|&)\s*(0[xX][0-9a-fA-F]+|\(?\s*\d+(?:\s*-\s*\w+)?\s*\)?)"""
+        ).find(body)
+        val operator = condition?.groupValues?.getOrNull(1) ?: ">>>"
+        val rhsText = condition?.groupValues?.getOrNull(2).orEmpty()
 
-        val shiftExpr = Regex("""\[\d+\]\s*(>>>|>>)\s*(\(\s*\d+\s*-\s*\w+\s*\)|\d+)""").find(body)
-        val defaultShift = 32 - bits
-        val shiftsToTry = linkedSetOf<Int>()
-
-        if (shiftExpr != null) {
-            val shiftRaw = shiftExpr.groupValues[2]
-            val shiftVal = if (shiftRaw.contains("-")) {
-                val literal = Regex("""(\d+)\s*-\s*\w+""")
-                    .find(shiftRaw)?.groupValues?.get(1)?.toIntOrNull() ?: 32
-                (literal - bits).coerceIn(0, 31)
+        fun parseNumber(raw: String): Long? {
+            val value = raw.trim().removePrefix("(").removeSuffix(")").trim()
+            return if (value.startsWith("0x", true)) {
+                value.drop(2).toLongOrNull(16)
             } else {
-                shiftRaw.toIntOrNull()?.coerceIn(0, 31) ?: defaultShift
+                value.toLongOrNull()
             }
-            shiftsToTry.add(shiftVal)
         }
-        shiftsToTry.add(defaultShift)
-        log("gateNonce: shifts=$shiftsToTry radix=$radix salt_len=${salt.length}")
+
+        val threshold = when (operator) {
+            "&" -> parseNumber(rhsText) ?: ((1L shl bits) - 1L)
+            ">>>", ">>" -> {
+                val shift = if (rhsText.contains('-')) {
+                    val left = Regex("""(\d+)""").find(rhsText)?.groupValues?.get(1)
+                        ?.toIntOrNull() ?: 32
+                    left - bits
+                } else {
+                    parseNumber(rhsText)?.toInt() ?: (32 - bits)
+                }
+                shift.coerceIn(0, 31).toLong()
+            }
+            else -> (32 - bits).coerceIn(0, 31).toLong()
+        }
 
         val callParts = hashCall.split('+').map { it.trim() }
+        log("gateNonce: wordIndex=$wordIndex op=$operator rhs=$threshold radix=$radix partsLen=\${callParts.size} salt_len=\${salt.length}")
 
-        for (shift in shiftsToTry) {
-            for (useLE in listOf(false, true)) {
-                for (i in 0 until 500_000) {
-                    val nonce = java.lang.Long.toString(i.toLong(), radix)
-                    val message = buildString {
-                        for (part in callParts) {
-                            when {
-                                part == firstArg -> append(n)
-                                part == nonceVar -> append(nonce)
-                                saltVarName.isNotEmpty() && part == saltVarName -> append(salt)
-                                else -> append(part.trim('\'', '"'))
-                            }
-                        }
-                    }
-                    val bytes = digest.digest(message.toByteArray(Charsets.UTF_8))
-                    val word = if (useLE) wordAtLE(bytes, wordIndex) else wordAtBE(bytes, wordIndex)
-                    if ((word ushr shift) == 0L) {
-                        log("gateNonce: FOUND nonce_len=${nonce.length} shift=$shift LE=$useLE i=$i")
-                        return nonce
+        for (i in 0 until 1_000_000) {
+            if (Thread.currentThread().isInterrupted) return null
+            val nonce = java.lang.Long.toString(i.toLong(), radix)
+            val message = buildString {
+                for (part in callParts) {
+                    when {
+                        part == nVar -> append(n)
+                        part == nonceVar -> append(nonce)
+                        saltVarName.isNotEmpty() && part == saltVarName -> append(salt)
+                        else -> append(part.trim('\'', '"'))
                     }
                 }
-                log("gateNonce: exhausted shift=$shift LE=$useLE")
+            }
+            val word = wordAtBE(digest.digest(message.toByteArray(Charsets.UTF_8)), wordIndex)
+            val passed = when (operator) {
+                "&" -> (word and threshold) == 0L
+                ">>>", ">>" -> (word ushr threshold.toInt()) == 0L
+                else -> false
+            }
+            if (passed) {
+                log("gateNonce: FOUND nonce_len=\${nonce.length} i=$i")
+                return nonce
             }
         }
+
         log("gateNonce: ALL EXHAUSTED")
         return null
     }
