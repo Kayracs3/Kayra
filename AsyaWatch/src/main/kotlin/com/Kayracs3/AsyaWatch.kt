@@ -303,9 +303,26 @@ class AsyaWatchProvider : MainAPI() {
             }
 
             var candidateFound = false
-            val embed = runCatching {
-                app.get(candidate, headers = headers, referer = "$mainUrl/").text
+            val embedResponse = runCatching {
+                app.get(candidate, headers = headers, referer = "$mainUrl/")
             }.getOrNull()
+            val embed = embedResponse?.text
+            val candidateOrigin = runCatching {
+                URI(candidate).let { "${it.scheme}://${it.authority}" }
+            }.getOrNull()
+            val candidateCookies = embedResponse?.headers?.values("Set-Cookie")
+                .orEmpty()
+                .mapNotNull { cookie ->
+                    cookie.substringBefore(';').trim()
+                        .takeIf { it.contains('=') && it.substringBefore('=').isNotBlank() }
+                }
+                .distinct()
+                .joinToString("; ")
+            val playerHeaders = headers +
+                mapOf("Referer" to candidate, "Accept" to "*/*") +
+                (candidateOrigin?.let { mapOf("Origin" to it) } ?: emptyMap()) +
+                (candidateCookies.takeIf { it.isNotBlank() }
+                    ?.let { mapOf("Cookie" to it) } ?: emptyMap())
 
             if (embed.isNullOrBlank()) {
                 if (!isPichiveHost) {
@@ -318,14 +335,14 @@ class AsyaWatchProvider : MainAPI() {
                 continue
             }
 
-            val origin = Regex("""^https?://[^/]+""").find(candidate)?.value
-            val token = Regex("""(?i)openPlayer\s*\(\s*['"]([^'"]+)""").find(embed)?.groupValues?.getOrNull(1)
+            val origin = candidateOrigin
+            val token = Regex("""(?i)openPlayer\s*\(\s*['"]([^'"]+)""").find(embed.orEmpty())?.groupValues?.getOrNull(1)
 
             if (!origin.isNullOrBlank() && !token.isNullOrBlank()) {
                 log("source2.php fallback: origin=$origin token_len=${token.length}")
                 val sourceText = runCatching {
                     app.get("$origin/source2.php?v=$token",
-                        headers = headers + mapOf("Accept" to "application/json", "Referer" to candidate),
+                        headers = playerHeaders + ("Accept" to "application/json"),
                         referer = candidate).text.replace("\\/", "/")
                 }.getOrNull().orEmpty()
                 val playlistArray = runCatching { JSONObject(sourceText).optJSONArray("playlist") }.getOrNull()
@@ -333,7 +350,7 @@ class AsyaWatchProvider : MainAPI() {
                 if (playlistArray != null) {
                     log("source2.php playlist count=${playlistArray.length()}")
                     val embedProof = runCatching { pichiveGateNonce(embed) }.getOrNull()
-                    val verifyHeaders = headers + mapOf("Referer" to candidate, "Accept" to "*/*")
+                    val verifyHeaders = playerHeaders
 
                     for (i in 0 until playlistArray.length()) {
                         val item = playlistArray.optJSONObject(i) ?: continue
@@ -377,7 +394,7 @@ class AsyaWatchProvider : MainAPI() {
 
             if (rawMasters.isNotEmpty()) {
                 val embedProof = runCatching { pichiveGateNonce(embed) }.getOrNull()
-                val verifyHeaders = headers + mapOf("Referer" to candidate, "Accept" to "*/*")
+                val verifyHeaders = playerHeaders
 
                 for (rawMaster in rawMasters) {
                     val rawUri = runCatching { URI(rawMaster) }.getOrNull()
