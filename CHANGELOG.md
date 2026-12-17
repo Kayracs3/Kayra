@@ -2,6 +2,15 @@
 
 ## 2026-12-17
 
+<!-- kayra-commit:2131ca17e7836a3638fb19573130631de45f4d40 -->
+### Update mainUrl to new DiziLife domain
+
+- Etkilenen alanlar: DiziLife
+- Commit: [2131ca1](https://github.com/Kayracs3/Kayra/commit/2131ca17e7836a3638fb19573130631de45f4d40)
+
+
+## 2026-12-17
+
 <!-- kayra-commit:64d0c82b3c5bca3d87363ca8514181abd70b501d -->
 ### AsyaWatch four.pichive için master.m3u8 alternatifi dene
 
